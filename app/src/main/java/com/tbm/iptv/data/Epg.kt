@@ -2,6 +2,7 @@ package com.tbm.iptv.data
 
 import com.tbm.iptv.L
 
+import android.database.sqlite.SQLiteDatabase
 import android.util.Xml
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,10 +18,23 @@ import java.util.zip.GZIPInputStream
 
 /** מדריך שידורים מלא מ-XMLTV (Xtream xmltv.php, url-tvg של M3U, או כתובת ידנית) */
 object Epg {
-    @Volatile private var programs: Map<String, List<EpgEntry>> = emptyMap()
+    /*
+     * המדריך נשמר בקובץ מסד נתונים במכשיר (כמו ב-TiviMate / Kodi) ולא בזיכרון:
+     *  • בזיכרון רק אינדקס קטן (איזה ערוצים יש) + מטמון של הערוצים שמוצגים עכשיו
+     *  • בפתיחה הבאה – אין צורך לנתח מחדש את קובץ ה-XML הענק; נבנה מחדש רק כשהקובץ מתעדכן
+     *  • הזמנים נשמרים כמו בקובץ; תיקון שעות מוחל בקריאה (שינוי תיקון לא דורש בנייה מחדש)
+     */
+    @Volatile private var db: SQLiteDatabase? = null
+    @Volatile private var dbPath: String? = null
+    /** ערוצים שיש להם תוכניות במדריך */
+    @Volatile private var chans: Set<String> = emptySet()
     @Volatile private var nameIndex: Map<String, String> = emptyMap()
     /** שם "מנורמל חזק" (בלי IL:/HD/VIP/RAW/BOX/סוגריים, עברית→אנגלית) → מזהה ערוץ במדריך */
     @Volatile private var strongIndex: Map<String, String> = emptyMap()
+    /** תיקון שעות (מילישניות) למדריך של הספק */
+    @Volatile private var shift = 0L
+    @Volatile private var rows = 0
+    private val cache = android.util.LruCache<String, List<EpgEntry>>(240)
 
     /** לוח שידורים ציבורי לישראל (epgshare01) – משלים ערוצים שאין להם מידע אצל הספק */
     const val EXTRA_IL = "https://epgshare01.online/epgshare01/epg_ripper_IL1.xml.gz"
@@ -28,7 +42,7 @@ object Epg {
     val version = mutableIntStateOf(0)
     var status by mutableStateOf("")
 
-    val isEmpty get() = programs.isEmpty()
+    val isEmpty get() = chans.isEmpty()
 
     fun norm(s: String): String = TitleParser.parse(s).title.lowercase()
         .replace(Regex("[^\\p{L}0-9]"), "")
@@ -49,7 +63,7 @@ object Epg {
     private fun keyFor(epgId: String?, name: String?): String? {
         if (!epgId.isNullOrBlank()) {
             val k = epgId.lowercase()
-            if (programs.containsKey(k)) return k
+            if (k in chans) return k
         }
         if (!name.isNullOrBlank()) {
             nameIndex[norm(name)]?.let { return it }
@@ -58,8 +72,23 @@ object Epg {
         return null
     }
 
+    private fun programsOf(k: String): List<EpgEntry> {
+        cache.get(k)?.let { return it }
+        val d = db ?: return emptyList()
+        val sh = if (k.startsWith("x|")) 0L else shift
+        val out = ArrayList<EpgEntry>()
+        runCatching {
+            d.rawQuery("SELECT s,e,t,d FROM prog WHERE ch=? ORDER BY s", arrayOf(k)).use { cu ->
+                while (cu.moveToNext()) out += EpgEntry(cu.getString(2) ?: "", cu.getLong(0) + sh, cu.getLong(1) + sh, cu.getString(3) ?: "")
+            }
+        }
+        out.trimToSize()
+        cache.put(k, out)
+        return out
+    }
+
     fun forChannel(epgId: String?, name: String?): List<EpgEntry> =
-        keyFor(epgId, name)?.let { programs[it] } ?: emptyList()
+        keyFor(epgId, name)?.let { programsOf(it) } ?: emptyList()
 
     fun forChannel(c: Channel) = forChannel(c.epgId, c.name)
 
@@ -81,47 +110,62 @@ object Epg {
 
     private val loadLock = Any()
 
-    /** מספר התוכניות בזיכרון (לדוח קריסה) */
-    fun entryCount(): Int = runCatching { programs.values.sumOf { it.size } }.getOrDefault(-1)
+    /** מספר התוכניות במדריך (לדוח קריסה) – כולן בקובץ, לא בזיכרון */
+    fun entryCount(): Int = rows
 
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** טעינה אחת בכל פעם: בקשה רגילה בזמן שטעינה כבר רצה – מדלגים (לא בונים שני מדריכים במקביל בזיכרון) */
+    /** טעינה אחת בכל פעם: בקשה רגילה בזמן שטעינה כבר רצה – מדלגים */
     fun load(p: Playlist, c: Content, force: Boolean) {
         if (!force && busy.get()) return
         synchronized(loadLock) {
             busy.set(true)
-            try { loadLocked(p, c, force) } finally { busy.set(false) }
+            val prio = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
+            // עבודת רקע "בנחת" – המסך והשלט תמיד קודמים
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try { loadLocked(p, c, force) } finally {
+                busy.set(false)
+                runCatching { android.os.Process.setThreadPriority(prio) }
+            }
         }
     }
+
+    private fun dbFile(p: Playlist) = Repo.cacheFile("epg_${p.id}.db")
 
     private fun loadLocked(p: Playlist, c: Content, force: Boolean) {
         val url = sourceUrl(p, c)
         if (url == null) { status = L("אין מקור EPG – אפשר להוסיף כתובת XMLTV בהגדרות"); return }
-        status = L("טוען מדריך שידורים…")
         try {
             val f = Repo.cacheFile("epg_${p.id}.xml")
             val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < Prefs.refreshHours * 3_600_000L
+            val manual = ((Prefs.str("epg_off_${p.id}", "0").toFloatOrNull() ?: 0f) * 3_600_000L).toLong()
+            val auto = Prefs.str("epg_auto_${p.id}", "0").toLongOrNull() ?: 0L
+            shift = manual + if (manual == 0L) auto else 0L
+            // פתיחה מהירה: המדריך כבר בנוי במכשיר ותואם לקובץ ולרשימת הערוצים – בלי לנתח שוב
+            if (!force && fresh && openExisting(p, sig(f, c))) {
+                if (com.tbm.iptv.Perf.testMode) android.util.Log.w("TBMPERF", "EPG opened from disk rows=$rows chans=${chans.size}")
+                status = ""; version.intValue = version.intValue + 1
+                return
+            }
+            status = L("טוען מדריך שידורים…")
             if (force || !fresh) {
                 try { Http.download(url, f) } catch (e: Exception) { if (!f.exists()) throw e }
             }
-            val manual = ((Prefs.str("epg_off_${p.id}", "0").toFloatOrNull() ?: 0f) * 3_600_000L).toLong()
-            val auto = Prefs.str("epg_auto_${p.id}", "0").toLongOrNull() ?: 0L
-            parse(f, c, manual + if (manual == 0L) auto else 0L)
-            // בדיקה עצמית מול השעון של הספק (Xtream נותן זמני Unix מדויקים) – תיקון הזזת שעות אוטומטי
+            val t0 = System.currentTimeMillis()
+            build(p, f, c)
+            if (com.tbm.iptv.Perf.testMode) android.util.Log.w("TBMPERF", "EPG built rows=$rows chans=${chans.size} in ${System.currentTimeMillis() - t0}ms")
+            // בדיקה עצמית מול השעון של הספק (Xtream נותן זמני Unix מדויקים) – תיקון הזזת שעות אוטומטי (בלי בנייה מחדש)
             if (manual == 0L && p.isXtream) runCatching {
                 val d = calibrate(p, c)
                 if (d != null && d != auto) {
                     Prefs.setStrQuiet("epg_auto_${p.id}", d.toString())
-                    // משחררים את המדריך הקודם לפני שבונים חדש – לא להחזיק שניים בזיכרון
-                    programs = emptyMap()
-                    parse(f, c, d)
+                    shift = d; cache.evictAll()
                 }
             }
             runCatching { addExtra(p, c, force) }
-            status = if (programs.isEmpty()) L("המדריך ריק") else ""
+            runCatching { db?.execSQL("INSERT OR REPLACE INTO meta(k,v) VALUES('sig',?)", arrayOf(sig(f, c))) }
+            status = if (chans.isEmpty()) L("המדריך ריק") else ""
         } catch (e: OutOfMemoryError) {
-            programs = emptyMap(); nameIndex = emptyMap()
             status = L("המדריך גדול מדי לזיכרון המכשיר")
         } catch (e: Throwable) {
             status = L("שגיאה בטעינת EPG: {0}", e.message ?: "")
@@ -129,7 +173,69 @@ object Epg {
         version.intValue = version.intValue + 1
     }
 
-    /** תיקון אחרון שזוהה (מילישניות) – להצגה בהגדרות */
+    /** חתימה: הקובץ + רשימת הערוצים + הגדרות שמשפיעות על מה שנשמר */
+    private fun sig(f: File, c: Content) = listOf(f.lastModified(), f.length(), DiskCache.sigOf(c.live), Prefs.epgVisibleOnly,
+        Prefs.bool("epg_extra_il", true), Prefs.hiddenItems().size, Prefs.hidden().hashCode(), 3).joinToString("|")
+
+    private fun openDb(file: File): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE)
+
+    private fun loadIndex(d: SQLiteDatabase) {
+        val cs = HashSet<String>(); val ni = HashMap<String, String>(); val si = HashMap<String, String>()
+        d.rawQuery("SELECT ch FROM chans", null).use { while (it.moveToNext()) cs += it.getString(0) }
+        d.rawQuery("SELECT kind,k,ch FROM idx", null).use {
+            while (it.moveToNext()) (if (it.getInt(0) == 0) ni else si)[it.getString(1)] = it.getString(2)
+        }
+        rows = runCatching { d.rawQuery("SELECT v FROM meta WHERE k='rows'", null).use { if (it.moveToFirst()) it.getString(0).toInt() else 0 } }.getOrDefault(0)
+        chans = cs; nameIndex = ni; strongIndex = si
+    }
+
+    private fun openExisting(p: Playlist, sig: String): Boolean = runCatching {
+        val file = dbFile(p)
+        if (!file.exists()) return false
+        if (dbPath == file.path && db != null) {
+            val ok = db!!.rawQuery("SELECT v FROM meta WHERE k='sig'", null).use { it.moveToFirst() && it.getString(0) == sig }
+            return ok
+        }
+        val d = openDb(file)
+        val ok = d.rawQuery("SELECT v FROM meta WHERE k='sig'", null).use { it.moveToFirst() && it.getString(0) == sig }
+        if (!ok) { d.close(); return false }
+        swapTo(d, file.path)
+        true
+    }.getOrDefault(false)
+
+    private fun swapTo(d: SQLiteDatabase, path: String) {
+        val old = db
+        loadIndex(d)
+        db = d; dbPath = path
+        cache.evictAll()
+        // סוגרים את הישן אחרי רגע (אם המסך קורא ממנו ברגע זה)
+        if (old != null && old !== d) Thread { runCatching { Thread.sleep(5000); old.close() } }.start()
+    }
+
+    /** בונה את המדריך לקובץ חדש ומחליף אליו בסוף (המדריך הקודם ממשיך לעבוד בזמן הבנייה) */
+    private fun build(p: Playlist, f: File, c: Content) {
+        val file = dbFile(p)
+        val tmp = File(file.path + ".new")
+        tmp.delete(); File(tmp.path + "-journal").delete()
+        val d = SQLiteDatabase.openOrCreateDatabase(tmp, null)
+        try {
+            d.execSQL("CREATE TABLE prog(ch TEXT NOT NULL, s INTEGER, e INTEGER, t TEXT, d TEXT)")
+            d.execSQL("CREATE TABLE chans(ch TEXT PRIMARY KEY)")
+            d.execSQL("CREATE TABLE idx(kind INTEGER, k TEXT, ch TEXT)")
+            d.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
+            val n = parseInto(d, f, c, prefix = "", strongOnly = false)
+            d.execSQL("CREATE INDEX prog_ch ON prog(ch, s)")
+            d.execSQL("INSERT OR REPLACE INTO meta(k,v) VALUES('rows',?)", arrayOf(n.toString()))
+        } catch (e: Throwable) { d.close(); tmp.delete(); throw e }
+        d.close()
+        // החלפה: הקובץ הישן נמחק (מי שעדיין קורא ממנו ממשיך עד שייסגר), החדש נכנס במקומו
+        file.delete(); File(file.path + "-journal").delete()
+        if (!tmp.renameTo(file)) throw java.io.IOException("epg db rename failed")
+        swapTo(openDb(file), file.path)
+    }
+
+        /** תיקון אחרון שזוהה (מילישניות) – להצגה בהגדרות */
     fun autoOffsetHours(p: Playlist): Float = (Prefs.str("epg_auto_${p.id}", "0").toLongOrNull() ?: 0L) / 3_600_000f
 
     /**
@@ -168,13 +274,18 @@ object Epg {
         return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(bis, 65536) else bis
     }
 
-    /** מקסימום תוכניות בזיכרון – מונע קריסה בספקים עם אלפי ערוצים */
+    /** מקסימום תוכניות במדריך */
     private const val MAX_ENTRIES = 500_000
 
-    /** מחיקת המדריך של מקור (קובץ מטמון + זיכרון) */
+    /** מחיקת המדריך של מקור (קבצים + זיכרון) */
     fun clear(p: Playlist) {
         runCatching { Repo.cacheFile("epg_${p.id}.xml").delete() }
-        programs = emptyMap(); nameIndex = emptyMap()
+        if (dbPath == dbFile(p).path) {
+            val old = db; db = null; dbPath = null
+            chans = emptySet(); nameIndex = emptyMap(); strongIndex = emptyMap(); rows = 0; cache.evictAll()
+            runCatching { old?.close() }
+        }
+        runCatching { dbFile(p).delete() }
         status = L("המדריך נמחק")
         version.intValue = version.intValue + 1
     }
@@ -182,20 +293,28 @@ object Epg {
     /** השלמה מלוח ציבורי: רק לערוצים שנשארו בלי תוכניות. הזמנים בקובץ כוללים אזור זמן – בלי הזזה */
     private fun addExtra(p: Playlist, c: Content, force: Boolean) {
         if (!Prefs.bool("epg_extra_il", true)) return
-        val missing = c.live.filter { keyFor(it.epgId, it.name).let { k -> k == null || programs[k].isNullOrEmpty() } }
+        val d = db ?: return
+        val missing = c.live.filter { keyFor(it.epgId, it.name).let { k -> k == null || k !in chans } }
         if (missing.isEmpty()) return
         val f = Repo.cacheFile("epg_extra_il.xml.gz")
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 12 * 3_600_000L
         if (force || !fresh) { try { Http.download(EXTRA_IL, f) } catch (e: Exception) { if (!f.exists()) return } }
-        val base = Triple(programs, nameIndex, strongIndex)
-        parse(f, c.copy(live = missing), 0L, prefix = "x|", strongOnly = true)
-        val extra = Triple(programs, nameIndex, strongIndex)
-        programs = base.first + extra.first
+        d.execSQL("DELETE FROM prog WHERE ch LIKE 'x|%'")
+        d.execSQL("DELETE FROM chans WHERE ch LIKE 'x|%'")
+        d.execSQL("DELETE FROM idx WHERE ch LIKE 'x|%'")
+        val n = parseInto(d, f, c.copy(live = missing), prefix = "x|", strongOnly = true)
+        rows += n
+        // האינדקס הראשי קודם; מהלוח הציבורי רק מה שחסר
+        val base = Triple(chans, nameIndex, strongIndex)
+        loadIndex(d)
+        chans = base.first + chans
         nameIndex = base.second
-        strongIndex = HashMap(base.third).apply { extra.third.forEach { (k, v) -> putIfAbsent(k, v) } }
+        strongIndex = HashMap(strongIndex).apply { putAll(base.third) }
+        cache.evictAll()
     }
 
-    private fun parse(f: File, c: Content, offsetMs: Long = 0L, prefix: String = "", strongOnly: Boolean = false) {
+    /** מנתח XMLTV וכותב את התוכניות לקובץ המדריך. מחזיר כמה תוכניות נשמרו */
+    private fun parseInto(d: SQLiteDatabase, f: File, c: Content, prefix: String, strongOnly: Boolean): Int {
         val now = System.currentTimeMillis()
         val hour = 3_600_000L
         val day = 86_400_000L
@@ -215,91 +334,90 @@ object Epg {
             val sn = strongNorm(ch.name)
             if (sn.length >= 2 && (wantStrong[sn] ?: Long.MAX_VALUE) > from) wantStrong[sn] = from
         }
-        val to = now + 2 * day
-        // מכשיר חלש (סטרימר): פחות תוכניות, ותקצירים רק לשעות הקרובות – אחרת המדריך לבדו ממלא את כל הזיכרון
-        val low = com.tbm.iptv.player.PlayerFactory.lowMem(com.tbm.iptv.App.instance)
-        val maxEntries = if (low) 150_000 else MAX_ENTRIES
-        val descFrom = now - (if (low) 1 else 3) * hour
-        val descTo = now + (if (low) 6 * hour else day)
-        val descLen = if (low) 140 else 220
-        val rt = Runtime.getRuntime()
-        var descOk = true
-        var over = 0
-        if (low) { programs = emptyMap() }
+        // תיקון השעות מוחל בקריאה – כאן מרחיבים מעט את החלון כדי שתיקון של עד 12 שעות לא יחתוך תוכניות
+        val slack = 12 * hour
+        val to = now + 2 * day + slack
+        val descFrom = now - 3 * hour - slack
+        val descTo = now + day + slack
 
         val chNames = HashMap<String, String>() // normName -> channel id
         val chStrong = HashMap<String, String>()
-        val progs = HashMap<String, ArrayList<EpgEntry>>()
-        val titles = HashMap<String, String>()  // מחרוזות כותרת משותפות
+        val have = HashSet<String>()
         var count = 0
-
-        open(f).use { input ->
-            val xp = Xml.newPullParser()
-            xp.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            xp.setInput(input, null)
-            var ev = xp.eventType
-            var curChannel: String? = null
-            var pStart = 0L; var pEnd = 0L; var pCh: String? = null
-            var pTitle = ""; var pDesc = ""
-            var inProg = false
-            var keep = false
-            while (ev != XmlPullParser.END_DOCUMENT && count < maxEntries) {
-                if (ev == XmlPullParser.START_TAG) {
-                    when (xp.name) {
-                        "channel" -> curChannel = xp.getAttributeValue(null, "id")?.lowercase()?.let { prefix + it }
-                        "display-name" -> if (curChannel != null && !inProg) {
-                            val txt = xp.nextText()
-                            val n = norm(txt)
-                            val fr = if (strongOnly) null else wantNames[n]
-                            if (fr != null && chNames.putIfAbsent(n, curChannel!!) == null) {
-                                if ((fromById[curChannel!!] ?: Long.MAX_VALUE) > fr) fromById[curChannel!!] = fr
+        val ins = d.compileStatement("INSERT INTO prog(ch,s,e,t,d) VALUES(?,?,?,?,?)")
+        d.beginTransaction()
+        try {
+            open(f).use { input ->
+                val xp = Xml.newPullParser()
+                xp.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                xp.setInput(input, null)
+                var ev = xp.eventType
+                var curChannel: String? = null
+                var pStart = 0L; var pEnd = 0L; var pCh: String? = null
+                var pTitle = ""; var pDesc = ""
+                var inProg = false
+                var keep = false
+                while (ev != XmlPullParser.END_DOCUMENT && count < MAX_ENTRIES) {
+                    if (ev == XmlPullParser.START_TAG) {
+                        when (xp.name) {
+                            "channel" -> curChannel = xp.getAttributeValue(null, "id")?.lowercase()?.let { prefix + it }
+                            "display-name" -> if (curChannel != null && !inProg) {
+                                val txt = xp.nextText()
+                                val n = norm(txt)
+                                val fr = if (strongOnly) null else wantNames[n]
+                                if (fr != null && chNames.putIfAbsent(n, curChannel!!) == null) {
+                                    if ((fromById[curChannel!!] ?: Long.MAX_VALUE) > fr) fromById[curChannel!!] = fr
+                                }
+                                val sn = strongNorm(txt)
+                                val fs = wantStrong[sn]
+                                if (fs != null && chStrong.putIfAbsent(sn, curChannel!!) == null) {
+                                    if ((fromById[curChannel!!] ?: Long.MAX_VALUE) > fs) fromById[curChannel!!] = fs
+                                }
                             }
-                            val sn = strongNorm(txt)
-                            val fs = wantStrong[sn]
-                            if (fs != null && chStrong.putIfAbsent(sn, curChannel!!) == null) {
-                                if ((fromById[curChannel!!] ?: Long.MAX_VALUE) > fs) fromById[curChannel!!] = fs
+                            "programme" -> {
+                                pCh = xp.getAttributeValue(null, "channel")?.lowercase()?.let { prefix + it }
+                                pStart = parseTime(xp.getAttributeValue(null, "start"))
+                                pEnd = parseTime(xp.getAttributeValue(null, "stop"))
+                                val fr = pCh?.let { fromById[it] }
+                                keep = fr != null && pEnd > fr - slack && pStart < to && pEnd > pStart
+                                pTitle = ""; pDesc = ""; inProg = true
                             }
+                            "title" -> if (inProg && keep && pTitle.isEmpty()) pTitle = xp.nextText().trim()
+                            "desc" -> if (inProg && keep && pDesc.isEmpty() && pStart in descFrom..descTo)
+                                pDesc = xp.nextText().trim().take(300)
                         }
-                        "programme" -> {
-                            pCh = xp.getAttributeValue(null, "channel")?.lowercase()?.let { prefix + it }
-                            pStart = parseTime(xp.getAttributeValue(null, "start")) + offsetMs
-                            pEnd = parseTime(xp.getAttributeValue(null, "stop")) + offsetMs
-                            val fr = pCh?.let { fromById[it] }
-                            keep = fr != null && pEnd > fr && pStart < to && pEnd > pStart
-                            pTitle = ""; pDesc = ""; inProg = true
-                        }
-                        "title" -> if (inProg && keep && pTitle.isEmpty()) pTitle = xp.nextText().trim()
-                        "desc" -> if (descOk && inProg && keep && pDesc.isEmpty() && pStart in descFrom..descTo)
-                            pDesc = xp.nextText().trim().take(descLen)
-                    }
-                } else if (ev == XmlPullParser.END_TAG) {
-                    when (xp.name) {
-                        "channel" -> curChannel = null
-                        "programme" -> {
-                            inProg = false
-                            val ch = pCh
-                            if (keep && ch != null) {
-                                val t = titles.getOrPut(pTitle) { pTitle }
-                                progs.getOrPut(ch) { ArrayList() } += EpgEntry(t, pStart, pEnd, pDesc)
-                                count++
-                                // שומר על הזיכרון: מעל 60% – בלי תקצירים; מעל 78% לאורך זמן – עוצרים (מדריך חלקי עדיף על קריסה)
-                                if (count % 2000 == 0) {
-                                    val used = rt.totalMemory() - rt.freeMemory()
-                                    if (used > rt.maxMemory() * 0.6) descOk = false
-                                    over = if (used > rt.maxMemory() * 0.78) over + 1 else 0
-                                    if (over >= 3) break
+                    } else if (ev == XmlPullParser.END_TAG) {
+                        when (xp.name) {
+                            "channel" -> curChannel = null
+                            "programme" -> {
+                                inProg = false
+                                val ch = pCh
+                                if (keep && ch != null) {
+                                    ins.clearBindings()
+                                    ins.bindString(1, ch); ins.bindLong(2, pStart); ins.bindLong(3, pEnd)
+                                    ins.bindString(4, pTitle); ins.bindString(5, pDesc)
+                                    ins.executeInsert()
+                                    have += ch
+                                    count++
+                                    // מתחייבים לדיסק בקבוצות – לא מחזיקים עסקה ענקית בזיכרון
+                                    if (count % 20_000 == 0) { d.setTransactionSuccessful(); d.endTransaction(); d.beginTransaction() }
                                 }
                             }
                         }
                     }
+                    ev = xp.next()
                 }
-                ev = xp.next()
             }
-        }
-        progs.values.forEach { it.sortBy { e -> e.start }; it.trimToSize() }
-        programs = progs
-        nameIndex = chNames
-        strongIndex = chStrong
+            val ci = d.compileStatement("INSERT OR IGNORE INTO chans(ch) VALUES(?)")
+            have.forEach { ci.clearBindings(); ci.bindString(1, it); ci.executeInsert() }
+            val ii = d.compileStatement("INSERT INTO idx(kind,k,ch) VALUES(?,?,?)")
+            fun idx(kind: Long, m: Map<String, String>) = m.forEach { (k, v) ->
+                if (v in have) { ii.clearBindings(); ii.bindLong(1, kind); ii.bindString(2, k); ii.bindString(3, v); ii.executeInsert() }
+            }
+            idx(0, chNames); idx(1, chStrong)
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+        return count
     }
 
     /** "20231015120000 +0300" */

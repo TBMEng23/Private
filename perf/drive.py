@@ -183,3 +183,21 @@ if phase in ("all", "scroll"):
     adb("logcat", "-c"); tap_text("סדרות"); time.sleep(8)
     d3 = scroll_test("series", 70)
     P(f"SCROLL SUMMARY deaths: curated={d1} provider={d2} series={d3}")
+
+if phase in ("all", "scroll", "epg"):
+    # מדריך שידורים: מסך הטלוויזיה, זיכרון, ופתיחה מחדש (המדריך אמור להיפתח מהדיסק בלי בנייה מחדש)
+    adb("logcat", "-c")
+    tap_text("טלוויזיה"); time.sleep(10); shot("epg-tv"); P("tv texts:", [t for t in texts() if len(t) > 2][:30])
+    for i in range(30): key(20); time.sleep(0.3)
+    time.sleep(3); shot("epg-tv-scrolled"); P("epg mem", mem())
+    l = adb("logcat", "-d", "-v", "time", timeout=60).decode("utf-8", "replace")
+    for x in l.splitlines():
+        if "EPG" in x and "TBMPERF" in x: P("   ", x[-200:])
+    blocks = [x for x in l.splitlines() if "BLOCK" in x]
+    P(f"[epg-tv] blocks>80ms: {len(blocks)}"); [P("   ", b[b.find('BLOCK'):][:300]) for b in blocks[:10]]
+    launch("seed.json", clear=False); t0 = time.time(); enter("Tamir"); time.sleep(15)
+    tap_text("טלוויזיה"); time.sleep(8); shot("epg-restart")
+    l = adb("logcat", "-d", "-v", "time", timeout=60).decode("utf-8", "replace")
+    for x in l.splitlines():
+        if "EPG" in x and "TBMPERF" in x: P("   restart:", x[-200:])
+    P("EPG RESTART mem", mem(), "tv texts:", [t for t in texts() if len(t) > 2][:20])
