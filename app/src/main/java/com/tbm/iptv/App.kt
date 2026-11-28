@@ -33,4 +33,13 @@ class App : Application() {
         lateinit var instance: App
             private set
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // המערכת מבקשת לפנות זיכרון – זורקים מטמונים של המסכים (יחושבו מחדש ברקע כשצריך)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { com.tbm.iptv.ui.clearUiCaches() }
+            runCatching { com.tbm.iptv.data.Catalog.trim() }
+        }
+    }
 }

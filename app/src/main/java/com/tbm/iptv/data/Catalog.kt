@@ -279,6 +279,13 @@ object Catalog {
         return synchronized(lastByKind) { lastByKind[lk] } ?: EMPTY
     }
 
+    /** פינוי זיכרון: משאירים רק את הרשימות של הפרופיל הנוכחי */
+    fun trim() {
+        val me = "|${Prefs.profileId}"
+        synchronized(cache) { cache.keys.filter { !it.endsWith(me) }.forEach { cache.remove(it) } }
+        synchronized(lastByKind) { lastByKind.keys.filter { !it.contains("|${Prefs.profileId}|") }.forEach { lastByKind.remove(it) } }
+    }
+
     /** חישוב ברקע עדיין רץ לסוג הזה */
     fun busy(kind: Kind): Boolean = synchronized(pending) { pending.any { it.startsWith(kind.name + "|") } }
 

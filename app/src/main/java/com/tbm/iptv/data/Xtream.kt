@@ -217,8 +217,13 @@ class Xtream(private val p: Playlist) {
     }.getOrDefault(MediaInfo())
 
     /** פרטי סדרה + פרקים (get_series_info) */
-    fun seriesDetails(seriesId: Int): Pair<MediaInfo, List<Episode>> {
-        val o = JSONObject(Http.get(api("get_series_info", "&series_id=$seriesId")))
+    fun seriesDetails(seriesId: Int, cached: Boolean = false): Pair<MediaInfo, List<Episode>> {
+        // נשמר במכשיר: כניסה חוזרת לסדרה מיידית גם אחרי שהאפליקציה נסגרה. מתרענן ברקע (ראה Repo.details)
+        val f = Repo.cacheFile("si_" + (p.id + "_" + seriesId).hashCode().toUInt() + ".json")
+        val txt = if (cached && f.exists()) f.readText() else Http.get(api("get_series_info", "&series_id=$seriesId")).also { t ->
+            runCatching { if (t.length > 20) f.writeText(t) }
+        }
+        val o = JSONObject(txt)
         val info = parseInfo(o.optJSONObject("info"))
         val res = ArrayList<Episode>()
 

@@ -1473,6 +1473,12 @@ internal val bgCache = object : java.util.LinkedHashMap<String, Pair<List<Any?>,
 internal fun sameInputs(a: List<Any?>, b: List<Any?>) = a.size == b.size && a.indices.all { i ->
     val x = a[i]; val y = b[i]; x === y || (x !is List<*> && x == y) }
 @Suppress("UNCHECKED_CAST")
+/** פינוי זיכרון כשהמערכת מבקשת (בסטרימר עם מעט זיכרון זה מונע עצירות ארוכות של איסוף זבל) */
+fun clearUiCaches() {
+    synchronized(bgCache) { bgCache.clear() }
+    dedupeCache.clear()
+}
+
 internal fun <T> bgPeek(key: String, vararg inputs: Any?): T? = synchronized(bgCache) {
     bgCache[key]?.takeIf { sameInputs(it.first, inputs.toList()) }?.second as T? }
 internal fun bgPut(key: String, value: Any?, vararg inputs: Any?) = synchronized(bgCache) { bgCache[key] = inputs.toList() to value }

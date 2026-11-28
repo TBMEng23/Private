@@ -173,6 +173,15 @@ object Repo {
         val cachedEps = seriesCache[s.key]; val cachedInfo = infoCache[s.key]
         if (cachedEps != null && cachedInfo != null) return@withContext cachedInfo to cachedEps
         val id = s.seriesId ?: return@withContext MediaInfo(plot = s.plot) to emptyList()
+        // קודם מהמכשיר (מיידי), ואז רענון ברקע מהספק לפרקים חדשים
+        val fromDisk = runCatching { Xtream(p).seriesDetails(id, cached = true) }.getOrNull()?.takeIf { it.second.isNotEmpty() }
+        if (fromDisk != null) {
+            seriesCache[s.key] = fromDisk.second; infoCache[s.key] = fromDisk.first
+            scope.launch(Dispatchers.IO) {
+                runCatching { Xtream(p).seriesDetails(id) }.getOrNull()?.let { (i2, e2) -> if (e2.isNotEmpty()) { seriesCache[s.key] = e2; infoCache[s.key] = i2 } }
+            }
+            return@withContext fromDisk
+        }
         val (info, eps) = Xtream(p).seriesDetails(id)
         seriesCache[s.key] = eps; infoCache[s.key] = info
         info to eps

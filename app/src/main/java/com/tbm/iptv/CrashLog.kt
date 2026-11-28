@@ -45,16 +45,29 @@ object CrashLog {
                 if (!done.get() && !reported && file?.exists() != true) {
                     reported = true
                     runCatching {
-                        val tr = android.os.Looper.getMainLooper().thread.stackTrace
-                        // קודם השורות מהקוד שלנו (כדי שיראו בדוח איזה מסך/פעולה תקעו), אחר כך כל השאר
-                        val ours = tr.filter { it.className.startsWith("com.tbm") }.joinToString("\n") { "  > $it" }
-                        val st = tr.joinToString("\n") { "  at $it" }
-                        file?.writeText("ANR (UI frozen >4s) – TBM Player ${BuildConfigLite.VERSION}\n$ours\n---\n$st")
+                        // שלוש דגימות (שנייה בין כל אחת) – כדי לראות מה באמת תוקע ולא רק רגע אקראי, ומצב הזיכרון
+                        val mainT = android.os.Looper.getMainLooper().thread
+                        val samples = ArrayList<Array<StackTraceElement>>()
+                        samples += mainT.stackTrace
+                        repeat(2) { if (!done.get()) { Thread.sleep(1000); samples += mainT.stackTrace } }
+                        val rt = Runtime.getRuntime()
+                        fun mb(b: Long) = b / (1024 * 1024)
+                        val gc = runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count") + " GCs, " +
+                            android.os.Debug.getRuntimeStat("art.gc.gc-time") + "ms; blocking " +
+                            android.os.Debug.getRuntimeStat("art.gc.blocking-gc-count") + " / " + android.os.Debug.getRuntimeStat("art.gc.blocking-gc-time") + "ms" }.getOrDefault("")
+                        val mem = "mem: used ${mb(rt.totalMemory() - rt.freeMemory())}MB / max ${mb(rt.maxMemory())}MB · $gc · stillFrozen=${!done.get()}"
+                        val parts = samples.mapIndexed { i, tr ->
+                            val ours = tr.filter { it.className.startsWith("com.tbm") }.take(6).joinToString("\n") { "  > $it" }
+                            val top = tr.take(5).joinToString("\n") { "  at $it" }
+                            "#${i + 1}\n$ours\n$top"
+                        }
+                        val full = samples.first().joinToString("\n") { "  at $it" }
+                        file?.writeText("ANR (UI frozen >4s) – TBM Player ${BuildConfigLite.VERSION}\n$mem\n" + parts.joinToString("\n") + "\n---\n$full")
                     }
                 }
                 if (done.get()) reported = false
             }
-        }, "tbm-watchdog").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        }, "tbm-watchdog").apply { isDaemon = true }.start()
     }
 
     /** שגיאה שנבלעה ברקע (למשל בניית רשימת התוכן) – נשמרת לדוח רק אם אין דוח אחר */
