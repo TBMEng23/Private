@@ -49,6 +49,7 @@ def enter(profile):
         tx = texts()
         if "סרטים" in tx and "מי צופה?" not in tx: P("home after", int(time.time() - t0), "s"); return True
         if "אולי אחר כך" in tx: tap_text("אולי אחר כך"); time.sleep(3); continue
+        if "חשבון וסנכרון" in tx and "מי צופה?" not in tx: key(4); P("skip account"); time.sleep(3); continue
         if "מי צופה?" in tx: tap_text(profile); time.sleep(5); continue
         time.sleep(4)
     P("enter timeout; texts:", texts()[:40]); return False
