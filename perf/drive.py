@@ -38,7 +38,7 @@ def launch(seed, clear=True):
     pass
     sh(f"am force-stop {PKG}")
     if clear: sh(f"pm clear {PKG}")
-    sh(f"setprop debug.tbm.seed http://10.0.2.2:8000/{seed}"); sh("setprop debug.tbm.perf 1"); sh("setprop debug.tbm.perfms 80")
+    sh(f"setprop debug.tbm.seed http://10.0.2.2:8000/{seed}"); sh("setprop debug.tbm.perf 1"); sh("setprop debug.tbm.lowmem 1"); sh("setprop debug.tbm.perfms 80")
     adb("logcat", "-c")
     sh(f"monkey -p {PKG} -c android.intent.category.LEANBACK_LAUNCHER 1")
     time.sleep(3)

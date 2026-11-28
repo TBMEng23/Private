@@ -25,6 +25,7 @@ class SubTrack(val file: File, val mime: String, val lang: String, val label: St
 object PlayerFactory {
     /** מכשיר חלש / מעט זיכרון (למשל Mi Box 3: 224MB לאפליקציה) – באפר לפי נפח ופענוח שמע בחומרה */
     fun lowMem(ctx: Context): Boolean {
+        if (com.tbm.iptv.Perf.forceLow) return true
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         return am?.isLowRamDevice == true || Runtime.getRuntime().maxMemory() <= 320L * 1024 * 1024
     }

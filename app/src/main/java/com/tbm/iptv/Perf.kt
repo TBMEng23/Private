@@ -15,6 +15,9 @@ object Perf {
         Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
     }.getOrDefault("")
 
+    /** debug.tbm.lowmem=1 – מדמה סטרימר חלש (כמו Mi Box: 224MB) באמולטור */
+    val forceLow: Boolean by lazy { prop("debug.tbm.lowmem") == "1" }
+
     val testMode: Boolean by lazy { prop("debug.tbm.perf") == "1" || prop("debug.tbm.seed").isNotBlank() }
 
     fun seedIfRequested() {
