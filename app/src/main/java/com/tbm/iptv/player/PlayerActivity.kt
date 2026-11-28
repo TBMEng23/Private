@@ -141,10 +141,13 @@ class PlayerActivity : FragmentActivity() {
             // נתקע בטעינה יותר מ-20 שניות (למשל אחרי מעבר Wi-Fi ⇄ סלולר) – טוען מחדש מאותו מקום
             stallJob?.cancel()
             if (state == Player.STATE_BUFFERING) stallJob = lifecycleScope.launch {
-                delay(20_000)
+                // 8 שניות תקוע על Wi-Fi – כנראה ה-Wi-Fi לא מעביר תעבורה: עוברים ל-data של הסים
+                delay(8_000)
+                if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady && cell.onWifi()) cell.switchToCell()
+                delay(12_000)
                 if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
-                    toast(L("החיבור נתקע – מתחבר מחדש…"))
-                    retryNow()
+                    ui.errorActions = false; ui.error = L("מתחבר מחדש…")
+                    retry = 0; reloadQuiet()
                 }
             }
         }
@@ -377,6 +380,22 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private var stallJob: kotlinx.coroutines.Job? = null
+
+    /** מעבר Wi-Fi ⇄ סים כשה-Wi-Fi לא עובד (ראה CellFallback) */
+    private val cell by lazy { CellFallback(this) { runOnUiThread { onNetSwitched() } } }
+
+    private fun onNetSwitched() {
+        if (!ui.isLive && player.currentPosition > 0) lastGoodPos = player.currentPosition
+        player.stop()
+        ui.errorActions = false; ui.error = L("מתחבר מחדש…")
+        lifecycleScope.launch { delay(600); retry = 0; limitRetry = 0; reload() }
+    }
+
+    private fun reloadQuiet() {
+        if (!ui.isLive && player.currentPosition > 0) lastGoodPos = player.currentPosition
+        runCatching { com.tbm.iptv.data.Http.client.connectionPool.evictAll() }
+        reload()
+    }
     private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
     private var netReady = false
 
@@ -405,6 +424,8 @@ class PlayerActivity : FragmentActivity() {
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb); netCb = cb }
+        // על הסים: כל 30 שניות בודקים אם ה-Wi-Fi חזר לעבוד (אחרי 5 דקות לפחות) – חוזרים אליו לחסוך בחבילה
+        lifecycleScope.launch { while (true) { delay(30_000); if (cell.onCell && player.isPlaying) cell.maybeReturnToWifi() } }
     }
 
     /** מיקום אחרון תקין – לחזרה אחרי ניתוק */
@@ -443,6 +464,8 @@ class PlayerActivity : FragmentActivity() {
         }.getOrDefault(true)
         if (!hasNet) { ui.errorActions = false; ui.error = L("מתחבר מחדש…"); netReady = true; return }
         val code0 = httpCode(e)
+        // שגיאת רשת (לא תשובה מהספק) בזמן שמחוברים ל-Wi-Fi – מנסים גם דרך הסים
+        if (code0 == null && cell.onWifi()) cell.switchToCell()
         // הספק עדיין מחזיק את החיבור הקודם (מעבר רשת / מכשיר אחר) – מחכים יותר זמן עד שישחרר
         if (code0 == 429 || code0 == 509 || (code0 != null && code0 in 456..463) || (code0 == 403 && retry < 4)) {
             // הספק משחרר חיבור ישן (מהרשת הקודמת) רק אחרי זמן מה – מנסים בשקט עד כ-4 דקות
@@ -1252,6 +1275,7 @@ class PlayerActivity : FragmentActivity() {
     override fun onDestroy() {
         netCb?.let { cb -> runCatching { (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(cb) } }
         stallJob?.cancel()
+        runCatching { cell.backToDefault(notify = false) }
         runCatching { unregisterReceiver(pipReceiver) }
         saveProgress()
         player.removeListener(listener)

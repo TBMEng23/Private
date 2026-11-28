@@ -685,6 +685,12 @@ private fun PlayerPage() {
                     com.tbm.iptv.ui.TvTextButton(onClick = { set(steps.firstOrNull { it > value && it <= max } ?: value) }) { Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            if (LocalContext.current.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)) {
+                SwitchRow(L("מעבר ל-data של הסים כשה-Wi-Fi לא עובד"), Prefs.bool("net_cell_fallback", true)) { Prefs.setBool("net_cell_fallback", it) }
+                Text(L("כשהניגון נתקע על Wi-Fi – עובר אוטומטית לסים, וחוזר ל-Wi-Fi כשהוא שוב תקין (לחיסכון בחבילה)."), fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
             StepRow(L("קפיצה אחורה"), Prefs.seekBackSec, 120) { Prefs.seekBackSec = it }
             StepRow(L("קפיצה קדימה"), Prefs.seekFwdSec, 300) { Prefs.seekFwdSec = it }
             Text(L("חל על החיצים בשלט, הקשה כפולה וכפתורי הנגן. כפתור ⏩ בשלט קופץ פי 3."), fontSize = 12.sp,

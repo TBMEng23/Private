@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "כשהניגון נתקע על Wi-Fi – עובר אוטומטית לסים, וחוזר ל-Wi-Fi כשהוא שוב תקין (לחיסכון בחבילה)." to "When playback stalls on Wi-Fi it switches to mobile data automatically, and returns to Wi-Fi once it works again (to save data).",
+        "מעבר ל-data של הסים כשה-Wi-Fi לא עובד" to "Switch to mobile data when Wi-Fi isn't working",
         "לא מתקבל קול לניתוח – כנראה הקול עובר ישירות למגבר/מקרן קול. אפשר לכוון ידנית ב-±0.5" to "No audio received for analysis – audio probably goes straight to the amplifier/soundbar. You can adjust manually with ±0.5",
         "🎧 מקשיב… {0}/{1} שנ'" to "🎧 Listening… {0}/{1}s",
         "סנכרון אוטומטי לפי הקול לכל כתובית" to "Auto audio sync for every subtitle",
