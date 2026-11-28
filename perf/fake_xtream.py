@@ -101,9 +101,14 @@ def mkepg(path):
 import os, subprocess
 # סרט בדיקה אמיתי (H.264 + AAC, 1080p, 3 דק') – כדי לבדוק שהניגון באמת מתחיל בסטרימר מדומה
 VID = "/tmp/test.mkv"
+try:
+    import imageio_ffmpeg; FF = imageio_ffmpeg.get_ffmpeg_exe()
+except Exception: FF = "ffmpeg"
 if not os.path.exists(VID):
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
+  try:
+    subprocess.run([FF, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
                     "-t", "180", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "5M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", VID], check=False)
+  except Exception as e: print("ffmpeg failed", e, flush=True)
 print("video bytes", os.path.getsize(VID) if os.path.exists(VID) else -1, flush=True)
 EPG = "/tmp/epg.xml"; mkepg(EPG); print("epg bytes", os.path.getsize(EPG), flush=True)
 
