@@ -79,7 +79,23 @@ object Epg {
         return c.epgUrl?.split(',')?.firstOrNull()?.trim()?.ifBlank { null }
     }
 
+    private val loadLock = Any()
+
+    /** מספר התוכניות בזיכרון (לדוח קריסה) */
+    fun entryCount(): Int = runCatching { programs.values.sumOf { it.size } }.getOrDefault(-1)
+
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** טעינה אחת בכל פעם: בקשה רגילה בזמן שטעינה כבר רצה – מדלגים (לא בונים שני מדריכים במקביל בזיכרון) */
     fun load(p: Playlist, c: Content, force: Boolean) {
+        if (!force && busy.get()) return
+        synchronized(loadLock) {
+            busy.set(true)
+            try { loadLocked(p, c, force) } finally { busy.set(false) }
+        }
+    }
+
+    private fun loadLocked(p: Playlist, c: Content, force: Boolean) {
         val url = sourceUrl(p, c)
         if (url == null) { status = L("אין מקור EPG – אפשר להוסיף כתובת XMLTV בהגדרות"); return }
         status = L("טוען מדריך שידורים…")
@@ -97,6 +113,8 @@ object Epg {
                 val d = calibrate(p, c)
                 if (d != null && d != auto) {
                     Prefs.setStrQuiet("epg_auto_${p.id}", d.toString())
+                    // משחררים את המדריך הקודם לפני שבונים חדש – לא להחזיק שניים בזיכרון
+                    programs = emptyMap()
                     parse(f, c, d)
                 }
             }
@@ -198,8 +216,16 @@ object Epg {
             if (sn.length >= 2 && (wantStrong[sn] ?: Long.MAX_VALUE) > from) wantStrong[sn] = from
         }
         val to = now + 2 * day
-        val descFrom = now - 3 * hour
-        val descTo = now + day
+        // מכשיר חלש (סטרימר): פחות תוכניות, ותקצירים רק לשעות הקרובות – אחרת המדריך לבדו ממלא את כל הזיכרון
+        val low = com.tbm.iptv.player.PlayerFactory.lowMem(com.tbm.iptv.App.instance)
+        val maxEntries = if (low) 150_000 else MAX_ENTRIES
+        val descFrom = now - (if (low) 1 else 3) * hour
+        val descTo = now + (if (low) 6 * hour else day)
+        val descLen = if (low) 140 else 220
+        val rt = Runtime.getRuntime()
+        var descOk = true
+        var over = 0
+        if (low) { programs = emptyMap() }
 
         val chNames = HashMap<String, String>() // normName -> channel id
         val chStrong = HashMap<String, String>()
@@ -217,7 +243,7 @@ object Epg {
             var pTitle = ""; var pDesc = ""
             var inProg = false
             var keep = false
-            while (ev != XmlPullParser.END_DOCUMENT && count < MAX_ENTRIES) {
+            while (ev != XmlPullParser.END_DOCUMENT && count < maxEntries) {
                 if (ev == XmlPullParser.START_TAG) {
                     when (xp.name) {
                         "channel" -> curChannel = xp.getAttributeValue(null, "id")?.lowercase()?.let { prefix + it }
@@ -243,8 +269,8 @@ object Epg {
                             pTitle = ""; pDesc = ""; inProg = true
                         }
                         "title" -> if (inProg && keep && pTitle.isEmpty()) pTitle = xp.nextText().trim()
-                        "desc" -> if (inProg && keep && pDesc.isEmpty() && pStart in descFrom..descTo)
-                            pDesc = xp.nextText().trim().take(220)
+                        "desc" -> if (descOk && inProg && keep && pDesc.isEmpty() && pStart in descFrom..descTo)
+                            pDesc = xp.nextText().trim().take(descLen)
                     }
                 } else if (ev == XmlPullParser.END_TAG) {
                     when (xp.name) {
@@ -256,6 +282,13 @@ object Epg {
                                 val t = titles.getOrPut(pTitle) { pTitle }
                                 progs.getOrPut(ch) { ArrayList() } += EpgEntry(t, pStart, pEnd, pDesc)
                                 count++
+                                // שומר על הזיכרון: מעל 60% – בלי תקצירים; מעל 78% לאורך זמן – עוצרים (מדריך חלקי עדיף על קריסה)
+                                if (count % 2000 == 0) {
+                                    val used = rt.totalMemory() - rt.freeMemory()
+                                    if (used > rt.maxMemory() * 0.6) descOk = false
+                                    over = if (used > rt.maxMemory() * 0.78) over + 1 else 0
+                                    if (over >= 3) break
+                                }
                             }
                         }
                     }

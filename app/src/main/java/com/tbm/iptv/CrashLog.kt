@@ -9,6 +9,8 @@ import java.io.StringWriter
 /** שומר את סיבת הקריסה לקובץ, ומציג אותה בפתיחה הבאה כדי שאפשר לשלוח אותה */
 object CrashLog {
     private var file: File? = null
+    /** תמונת מצב של מה שתופס זיכרון (נאסף ברגע הקריסה) */
+    var census: () -> String = { "" }
 
     fun install(ctx: Context) {
         file = File(ctx.filesDir, "last_crash.txt")
@@ -27,7 +29,8 @@ object CrashLog {
             file?.writeText(
                 "TBM Player ${appVersion(App.instance)} | Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) | " +
                     "${Build.MANUFACTURER} ${Build.MODEL}\n" +
-                    "thread=$thread | maxMem=${rt.maxMemory() / 1_048_576}MB\n\n" + sw.toString().take(12000)
+                    "thread=$thread | maxMem=${rt.maxMemory() / 1_048_576}MB | used=${(rt.totalMemory() - rt.freeMemory()) / 1_048_576}MB\n" +
+                    runCatching { census() }.getOrDefault("") + "\n\n" + sw.toString().take(12000)
             )
         }
     }
@@ -55,7 +58,7 @@ object CrashLog {
                         val gc = runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count") + " GCs, " +
                             android.os.Debug.getRuntimeStat("art.gc.gc-time") + "ms; blocking " +
                             android.os.Debug.getRuntimeStat("art.gc.blocking-gc-count") + " / " + android.os.Debug.getRuntimeStat("art.gc.blocking-gc-time") + "ms" }.getOrDefault("")
-                        val mem = "mem: used ${mb(rt.totalMemory() - rt.freeMemory())}MB / max ${mb(rt.maxMemory())}MB · $gc · stillFrozen=${!done.get()}"
+                        val mem = "mem: used ${mb(rt.totalMemory() - rt.freeMemory())}MB / max ${mb(rt.maxMemory())}MB · $gc · stillFrozen=${!done.get()}\n" + runCatching { census() }.getOrDefault("")
                         val parts = samples.mapIndexed { i, tr ->
                             val ours = tr.filter { it.className.startsWith("com.tbm") }.take(6).joinToString("\n") { "  > $it" }
                             val top = tr.take(5).joinToString("\n") { "  at $it" }
