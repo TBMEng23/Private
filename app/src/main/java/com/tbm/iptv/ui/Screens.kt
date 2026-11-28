@@ -626,8 +626,8 @@ private fun SubsPage() {
 
             Provider(L("כתובית (Ktuvit) – עברית"), "p_ktuvit")
             Field(L("אימייל בכתובית"), Prefs.str("ktuvit_email"), KeyboardType.Email) { Prefs.setStr("ktuvit_email", it) }
-            Field(L("סיסמה מוצפנת (hashed)"), Prefs.str("ktuvit_hash"), secret = true) { Prefs.setStr("ktuvit_hash", it) }
-            Hint(L("כתובית לא מקבלת סיסמה רגילה. במחשב: התחבר ל-ktuvit.me ← F12 ← Network ← בקשת Login ← Payload – העתק את ערך Password."))
+            Field(L("סיסמה בכתובית"), Prefs.str("ktuvit_hash"), secret = true) { Prefs.setStr("ktuvit_hash", it) }
+            Hint(L("מזינים את הסיסמה הרגילה של האתר – האפליקציה מצפינה אותה כמו האתר עצמו."))
 
             Provider(L("OpenSubtitles – עברית ואנגלית"), "p_os")
             Field(L("מפתח API"), Prefs.str("os_key"), secret = true) { Prefs.setStr("os_key", it) }

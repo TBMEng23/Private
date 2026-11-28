@@ -78,16 +78,47 @@ object KtuvitProvider : SubProvider {
         }
     }
 
+    // ההצפנה של האתר עצמו (LoginHandler.js): כך אפשר להזין סיסמה רגילה במקום להעתיק "סיסמה מוצפנת" מהדפדפן
+    private const val SALT = "C8928DC731EC4E30AE6C523A34BE353A"
+
+    /** CryptoJS.enc.Hex.parse(email) – בדיוק כמו בדפדפן (גם על תווים שאינם הקסה) */
+    private fun ivOf(email: String): ByteArray {
+        fun hexPrefix(t: String): Int { var n = 0; for (c in t) { val d = Character.digit(c, 16); if (d < 0) break; n = n * 16 + d }; return n }
+        val words = IntArray(maxOf(4, (email.length + 7) / 8))
+        var i = 0
+        while (i < email.length) {
+            val v = hexPrefix(email.substring(i, minOf(i + 2, email.length)))
+            words[i shr 3] = words[i shr 3] or (v shl (24 - (i % 8) * 4))
+            i += 2
+        }
+        val out = ByteArray(16)
+        for (w in 0 until 4) for (b in 0 until 4) out[w * 4 + b] = (words[w] ushr (24 - 8 * b)).toByte()
+        return out
+    }
+
+    fun passwordHash(email: String, password: String): String {
+        val spec = javax.crypto.spec.PBEKeySpec(SALT.toCharArray(), email.toByteArray(Charsets.UTF_8), 3000, 128)
+        val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
+        val c = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.IvParameterSpec(ivOf(email)))
+        val ct = c.doFinal(password.toByteArray(Charsets.UTF_8))
+        return android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(ct), android.util.Base64.NO_WRAP)
+    }
+
+    /** הערך שנשמר יכול להיות סיסמה רגילה או "סיסמה מוצפנת" שהועתקה מהדפדפן (44 תווים שמסתיימים ב-=) */
+    private fun hashFor(email: String, stored: String): String =
+        if (stored.length == 44 && stored.endsWith("=")) stored else passwordHash(email, stored)
+
     private fun login() {
         val email = Prefs.str("ktuvit_email").trim()
-        val hash = Prefs.str("ktuvit_hash").trim()
+        val hash = hashFor(email, Prefs.str("ktuvit_hash").trim())
         val body = JSONObject().put("request", JSONObject().put("Email", email).put("Password", hash)).toString()
         val r = Http.post("${BASE}Services/MembershipService.svc/Login", body, emptyMap(), followRedirects = false)
         val ok = runCatching { dField(r.body).optBoolean("IsSuccess") }.getOrDefault(false)
         val c = r.headers.values("Set-Cookie").firstNotNullOfOrNull { h ->
             h.split("Login=").getOrNull(1)?.substringBefore(";")?.ifBlank { null }
         }
-        if (!ok || c == null) throw IOException(L("התחברות נכשלה – בדוק אימייל וסיסמה מוצפנת"))
+        if (!ok || c == null) throw IOException(L("התחברות נכשלה – בדוק אימייל וסיסמה"))
         cookie = c
         cookieFor = email + hash
     }
