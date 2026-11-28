@@ -83,6 +83,23 @@ IMGS = {"small": [mkimg(600, 900, "JPEG", k) for k in range(3)], "big": [mkimg(2
         "logo": [mkimg(512, 512, "PNG", 20)]}
 print("img sizes", {k: [len(x) for x in v] for k, v in IMGS.items()}, flush=True)
 
+# מדריך שידורים (XMLTV) בגודל של ספק אמיתי: לכל ערוץ תוכנית כל 90 דק', יום אחורה ויומיים קדימה, עם תקציר
+def mkepg(path):
+    import datetime
+    t0 = (now // 5400) * 5400 - 86400
+    fmt = lambda t: datetime.datetime.utcfromtimestamp(t).strftime("%Y%m%d%H%M%S +0000")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+        for i in range(N_LIVE): f.write(f'<channel id="ch{i}"><display-name>Channel {i}</display-name></channel>\n')
+        for i in range(N_LIVE):
+            for k in range(48):
+                a = t0 + k * 5400
+                d = (f"Episode {k} of show {i}. " + random.choice(words) + " story about " + random.choice(words) + ". ") * 4
+                f.write(f'<programme start="{fmt(a)}" stop="{fmt(a + 5400)}" channel="ch{i}"><title>{random.choice(words)} {random.choice(words)} {k}</title><desc>{d[:230]}</desc></programme>\n')
+        f.write("</tv>\n")
+import os
+EPG = "/tmp/epg.xml"; mkepg(EPG); print("epg bytes", os.path.getsize(EPG), flush=True)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
@@ -92,6 +109,14 @@ class H(BaseHTTPRequestHandler):
         elif u.path.endswith("player_api.php"):
             a = q.get("action", [""])[0]
             body = blobs.get(a) or (account if not a else b"[]")
+        elif u.path.endswith("xmltv.php"):
+            self.send_response(200); self.send_header("Content-Type", "application/xml"); self.send_header("Content-Length", str(os.path.getsize(EPG))); self.end_headers()
+            with open(EPG, "rb") as f:
+                while True:
+                    b = f.read(1 << 20)
+                    if not b: break
+                    self.wfile.write(b)
+            return
         elif u.path.startswith("/img/"):
             n = int("".join(ch for ch in u.path if ch.isdigit()) or 0)
             if u.path.endswith(".png"): body, ct = IMGS["logo"][0], "image/png"
