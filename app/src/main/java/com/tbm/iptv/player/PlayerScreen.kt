@@ -965,78 +965,79 @@ private fun RecordDialog(a: PlayerActivity) {
 @Composable
 private fun SubtitleDialog(a: PlayerActivity) {
     val ui = a.ui
+    // הכל ברשימה אחת שנגללת: רשימת הכתוביות למעלה (מה שבוחרים הכי הרבה), חיפוש ידני ועיצוב מקופלים למטה.
+    // בטלפון לרוחב החלון תופס את רוב המסך וכל התוכן נגיש בגלילה.
+    var showSearch by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showStyle by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Dialog(onDismissRequest = { ui.showSubs = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(0.92f).heightIn(max = 560.dp),
+            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(0.94f).fillMaxHeight(0.92f),
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L("כתוביות"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { a.searchSubtitles(auto = false) }) { Text(L("חפש שוב")) }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { a.disableSubtitles(); ui.showSubs = false }) { Text(L("כבה")) }
+            LazyColumn(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("כתוביות"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { a.searchSubtitles(auto = false) }) { Text(L("חפש שוב")) }
+                        TextButton(onClick = { a.disableSubtitles(); ui.showSubs = false }) { Text(L("כבה")) }
+                        TextButton(onClick = { ui.showSubs = false }) { Text(L("סגור")) }
+                    }
                 }
-                Spacer(Modifier.size(8.dp))
                 // שמע (שפות) – כמו נטפליקס: שמע וכתוביות באותו חלון
-                if (ui.audio.size > 1) {
-                    Text(L("שמע:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(ui.audio) { e ->
-                            com.tbm.iptv.ui.TvFilterChip(selected = e.selected, onClick = { a.selectAudio(e) },
-                                label = { Text(e.name, fontSize = 12.sp) })
+                if (ui.audio.size > 1) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("שמע:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(ui.audio) { e ->
+                                com.tbm.iptv.ui.TvFilterChip(selected = e.selected, onClick = { a.selectAudio(e) },
+                                    label = { Text(e.name, fontSize = 12.sp) })
+                            }
                         }
                     }
                 }
-                if (ui.subLabel != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L("סנכרון כתובית:"), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { a.shiftSubtitle(-500) }) { Text("−0.5") }
-                    Text("%+.1f".format(ui.subOffset / 1000.0), fontSize = 12.sp)
-                    TextButton(onClick = { a.shiftSubtitle(500) }) { Text("+0.5") }
-                }
-                if (ui.subLabel != null && !ui.isLive) Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.tbm.iptv.ui.TvButton(onClick = { a.startAutoSync(true) }, enabled = ui.syncStatus == null) {
-                        Text(if (ui.syncStatus == null) L("🎯 סנכרון אוטומטי לפי הקול") else L("🎧 מקשיב…"), fontSize = 12.sp)
+                if (ui.subLabel != null) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("סנכרון:"), fontSize = 12.sp)
+                        TextButton(onClick = { a.shiftSubtitle(-500) }) { Text("−0.5") }
+                        Text("%+.1f".format(ui.subOffset / 1000.0), fontSize = 12.sp)
+                        TextButton(onClick = { a.shiftSubtitle(500) }) { Text("+0.5") }
+                        Spacer(Modifier.weight(1f))
+                        if (!ui.isLive) com.tbm.iptv.ui.TvTextButton(onClick = { a.startAutoSync(true) }, enabled = ui.syncStatus == null) {
+                            Text(if (ui.syncStatus == null) L("🎯 לפי הקול") else L("🎧 מקשיב…"), fontSize = 12.sp)
+                        }
                     }
-                    Spacer(Modifier.size(8.dp))
-                    com.tbm.iptv.ui.TvSwitch(checked = Prefs.bool("sub_autosync", true), onCheckedChange = { Prefs.setBool("sub_autosync", it) })
-                    Text(L("אוטומטי לכל כתובית"), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
                 }
-                if (ui.isLive) {
+                if (ui.isLive) item {
                     Text(L("חיפוש כתוביות זמין לסרטים וסדרות"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                var manual by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(a.currentQueryTitle()) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.OutlinedTextField(
-                        manual, { manual = it }, singleLine = true, modifier = Modifier.weight(1f),
-                        label = { Text(L("שם לחיפוש (אפשר שם מקורי או tt1234567)")) },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    com.tbm.iptv.ui.TvButton(onClick = { a.searchManual(manual) }) { Text(L("חפש")) }
-                }
-                val active = com.tbm.iptv.subs.SubtitleManager.providers.filter { it.enabled() }.map { it.name }
-                val off = com.tbm.iptv.subs.SubtitleManager.providers.filter { !it.enabled() }.map { it.name }
-                Text(L("מקורות פעילים: {0}", active.joinToString(", ")), fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                if (off.isNotEmpty()) Text(L("לא פעילים (חסר מפתח בהגדרות ← שמע וכתוביות): {0}", off.joinToString(", ")),
-                    fontSize = 11.sp, color = Color(0xFFFFB74D))
-                Spacer(Modifier.size(6.dp))
-                if (ui.subSearching) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                // ---- רשימת הכתוביות שנמצאו ----
+                if (ui.subSearching) item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(L("מחפש כתוביות…"))
+                        Text(L("מחפש כתוביות…"), fontSize = 13.sp)
                     }
                 }
-                if (!ui.subSearching && ui.subResults.isEmpty()) {
-                    Text(L("לא נמצאו כתוביות"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!ui.subSearching && ui.subResults.isEmpty() && !ui.isLive) item {
+                    Text(L("לא נמצאו כתוביות"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
-                ui.subErrors.forEach {
-                    Text("⚠ $it", color = Color(0xFFFFB74D), fontSize = 12.sp)
+                if (ui.subResults.isNotEmpty()) item {
+                    Text(L("בחר כתובית ({0}):", ui.subResults.size), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp))
                 }
-                // כתוביות מובנות בקובץ + כיסוי כתוביות צרובות
-                if (ui.embedded.isNotEmpty()) {
+                items(ui.subResults) { r ->
+                    FocusItem(Modifier.fillMaxWidth(), onClick = { a.applySubtitle(r); ui.showSubs = false }) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("${langLabel(r.lang)} · ${r.provider}", color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(r.release.ifBlank { "—" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                // כתוביות מובנות בקובץ
+                if (ui.embedded.isNotEmpty()) item {
                     Text(L("כתוביות מובנות בקובץ:"), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(ui.embedded) { e ->
@@ -1045,22 +1046,44 @@ private fun SubtitleDialog(a: PlayerActivity) {
                         }
                     }
                 }
-                com.tbm.iptv.ui.SubStyleControls(compact = true)
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(ui.subResults) { r ->
-                        FocusItem(Modifier.fillMaxWidth(), onClick = { a.applySubtitle(r); ui.showSubs = false }) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text(
-                                    "${langLabel(r.lang)} · ${r.provider}",
-                                    color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(r.release.ifBlank { "—" }, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                item { HorizontalDivider(Modifier.padding(vertical = 6.dp)) }
+                // ---- חיפוש ידני ומקורות (מקופל) ----
+                item {
+                    com.tbm.iptv.ui.TvTextButton(onClick = { showSearch = !showSearch }) {
+                        Text((if (showSearch) "▾ " else "▸ ") + L("חיפוש ידני ומקורות"), fontSize = 13.sp)
                     }
                 }
+                if (showSearch) item {
+                    var manual by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(a.currentQueryTitle()) }
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.OutlinedTextField(
+                                manual, { manual = it }, singleLine = true, modifier = Modifier.weight(1f),
+                                label = { Text(L("שם לחיפוש (אפשר שם מקורי או tt1234567)")) },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            com.tbm.iptv.ui.TvButton(onClick = { a.searchManual(manual) }) { Text(L("חפש")) }
+                        }
+                        val active = com.tbm.iptv.subs.SubtitleManager.providers.filter { it.enabled() }.map { it.name }
+                        val off = com.tbm.iptv.subs.SubtitleManager.providers.filter { !it.enabled() }.map { it.name }
+                        Text(L("מקורות פעילים: {0}", active.joinToString(", ")), fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                        if (off.isNotEmpty()) Text(L("לא פעילים (חסר מפתח בהגדרות ← שמע וכתוביות): {0}", off.joinToString(", ")),
+                            fontSize = 11.sp, color = Color(0xFFFFB74D))
+                        ui.subErrors.forEach { Text("⚠ $it", color = Color(0xFFFFB74D), fontSize = 11.sp) }
+                        if (ui.subLabel != null && !ui.isLive) Row(verticalAlignment = Alignment.CenterVertically) {
+                            com.tbm.iptv.ui.TvSwitch(checked = Prefs.bool("sub_autosync", true), onCheckedChange = { Prefs.setBool("sub_autosync", it) })
+                            Text(L("סנכרון אוטומטי לפי הקול לכל כתובית"), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+                // ---- עיצוב (מקופל) ----
+                item {
+                    com.tbm.iptv.ui.TvTextButton(onClick = { showStyle = !showStyle }) {
+                        Text((if (showStyle) "▾ " else "▸ ") + L("עיצוב כתוביות"), fontSize = 13.sp)
+                    }
+                }
+                if (showStyle) item { com.tbm.iptv.ui.SubStyleControls(compact = true) }
             }
         }
     }
