@@ -130,11 +130,23 @@ object SubtitleManager {
         sorted to errors.toList()
     }
 
-    private fun tokens(s: String) = s.lowercase().split(Regex("[^\\p{L}0-9]+")).filter { it.length >= 3 }.toSet()
+    private val splitRx = Regex("[^\\p{L}0-9]+")
+    private fun tokens(s: String) = s.lowercase().replace("web-dl", "webdl").replace("web dl", "webdl")
+        .split(splitRx).filter { it.length >= 2 }.toSet()
+    // מילים שמזהות גרסה מסוימת של הקובץ (מקור, שירות, עריכה) – שוות יותר מכל מילה אחרת
+    private val strong = setOf("bluray", "bdrip", "brrip", "remux", "webdl", "webrip", "web", "hdtv", "dvdrip", "hdrip", "cam", "ts",
+        "amzn", "nf", "dsnp", "hmax", "atvp", "pcok", "hulu", "max", "proper", "repack", "extended", "imax", "uncut", "directors")
+    private val resol = setOf("2160p", "4k", "uhd", "1080p", "720p", "480p")
+    private val codec = setOf("x265", "hevc", "h265", "x264", "h264", "avc", "av1")
 
     private fun releaseScore(release: String, original: String): Int {
         val a = tokens(release); val b = tokens(original)
-        return a.intersect(b).size
+        var s = 0
+        for (t in a.intersect(b)) s += when (t) { in strong -> 3; in resol -> 2; in codec -> 2; else -> if (t.length >= 3) 1 else 0 }
+        // קבוצת השחרור (המילה אחרי המקף האחרון, למשל -YTS / -RARBG) – כמעט תמיד אותו תזמון
+        val grpA = release.substringAfterLast('-', "").lowercase().split(splitRx).firstOrNull().orEmpty()
+        if (grpA.length >= 2 && grpA in b && grpA !in resol && grpA !in codec) s += 4
+        return s
     }
 
     fun pickBest(results: List<SubResult>): SubResult? = results.firstOrNull()

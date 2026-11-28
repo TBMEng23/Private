@@ -857,7 +857,10 @@ class PlayerActivity : FragmentActivity() {
             ui.subResults = emptyList()
             ui.subErrors = emptyList()
             try {
-                val q = subQuery ?: SubtitleManager.buildQuery(item).also { subQuery = it }
+                val q0 = subQuery ?: SubtitleManager.buildQuery(item).also { subQuery = it }
+                // פרטי הגרסה של הקובץ (רזולוציה, קידוד, קצב פריימים, שם הגרסה מתוך הקובץ) – להתאמה מדויקת יותר של הכתובית
+                if (auto && player.videoFormat == null) { var w = 0; while (player.videoFormat == null && w++ < 10) delay(500) }
+                val q = q0.copy(original = q0.original + " " + releaseHints())
                 if (SubtitleManager.providers.none { it.enabled() }) {
                     ui.subErrors = listOf(L("אין אתר כתוביות פעיל – הוסף מפתחות בהגדרות"))
                     return@launch
@@ -875,7 +878,7 @@ class PlayerActivity : FragmentActivity() {
                         best == null -> toast(L("לא נמצאו כתוביות אוטומטית"))
                         best.provider.startsWith(SubtitleManager.MT_NAME) && Prefs.str("mt_mode", "ask") == "ask" ->
                             ui.mtOffer = best
-                        else -> applySubtitle(best)
+                        else -> applySubtitle(best, checkFit = true)
                     }
                 }
             } catch (e: Exception) {
@@ -887,17 +890,46 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
-    fun applySubtitle(first: SubResult) {
+    /** פרטי הקובץ שמתנגן, כמילים להשוואה לשמות הגרסאות של הכתוביות */
+    private fun releaseHints(): String {
+        val t = ArrayList<String>()
+        runCatching { player.mediaMetadata.title?.toString()?.let { t += it } }
+        runCatching { player.mediaMetadata.displayTitle?.toString()?.let { t += it } }
+        val vf = runCatching { player.videoFormat }.getOrNull()
+        if (vf != null) {
+            val h = vf.height
+            t += when { h >= 2000 -> "2160p 4k uhd"; h >= 1000 -> "1080p"; h >= 700 -> "720p"; h > 0 -> "480p sd"; else -> "" }
+            when {
+                vf.sampleMimeType?.contains("hevc") == true -> t += "x265 hevc h265"
+                vf.sampleMimeType?.contains("avc") == true -> t += "x264 h264 avc"
+                vf.sampleMimeType?.contains("av01") == true -> t += "av1"
+            }
+        }
+        current?.url?.substringAfterLast('/')?.substringBefore('?')?.let { t += it }
+        return t.joinToString(" ")
+    }
+
+    /** האם הכתובית מתאימה לאורך הסרט (כתובית של גרסה אחרת לרוב ארוכה/קצרה בהרבה) */
+    private fun fitsDuration(sf: com.tbm.iptv.subs.SubtitleFile): Boolean {
+        val dur = player.duration
+        if (dur <= 20 * 60_000L || ui.isLive) return true
+        val last = AutoSync.cues(sf.text).lastOrNull()?.second ?: return true
+        return last <= dur + 120_000 && last >= dur * 0.55
+    }
+
+    fun applySubtitle(first: SubResult, checkFit: Boolean = false) {
         val item = current ?: return
         lifecycleScope.launch {
-            // הכתובית שנבחרה, ואחריה עד 4 חלופות באותה שפה למקרה שההורדה נכשלת
-            val candidates = listOf(first) + ui.subResults.filter { it !== first && it.lang == first.lang }.take(4)
+            // הכתובית שנבחרה, ואחריה עד 4 חלופות באותה שפה למקרה שההורדה נכשלת (או, בבחירה אוטומטית, לא מתאימה לאורך הסרט)
+            val candidates = listOf(first) + ui.subResults.filter { it !== first && it.lang == first.lang }.take(if (checkFit) 6 else 4)
             var lastErr: Exception? = null
+            var misfit: com.tbm.iptv.subs.SubtitleFile? = null; var misfitR: SubResult? = null
             for (r in candidates) {
             toast(L("מוריד כתובית מ-{0}…", r.provider))
             try {
                 val q = subQuery ?: SubtitleManager.buildQuery(item).also { subQuery = it }
                 val sf = SubtitleManager.download(r, q)
+                if (checkFit && !fitsDuration(sf)) { if (misfit == null) { misfit = sf; misfitR = r }; continue }
                 subFile = sf
                 ui.subOffset = 0; subScale = 1.0
                 val label = "${r.provider} · ${langLabel(r.lang)}"
@@ -913,6 +945,19 @@ class PlayerActivity : FragmentActivity() {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 lastErr = e
             }
+            }
+            // אף אחת לא התאימה לאורך הסרט – לוקחים את הראשונה שירדה (עדיף מכלום; אפשר להחליף ידנית)
+            val mf = misfit; val mr = misfitR
+            if (mf != null && mr != null) {
+                subFile = mf; ui.subOffset = 0; subScale = 1.0
+                val label = "${mr.provider} · ${langLabel(mr.lang)}"
+                ui.subLabel = label
+                SubtitleManager.saveCache(item.key, mf, label)
+                voice?.setLanguage(mf.lang)
+                reloadWithSubtitle()
+                toast(L("נטענה כתובית: {0}", label))
+                if (Prefs.bool("sub_autosync", true)) lifecycleScope.launch { delay(4000); startAutoSync(false) }
+                return@launch
             }
             toast(L("הורדת הכתובית נכשלה: {0}", lastErr?.message ?: ""))
         }
