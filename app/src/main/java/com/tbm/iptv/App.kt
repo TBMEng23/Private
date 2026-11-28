@@ -12,7 +12,7 @@ class App : Application(), coil.ImageLoaderFactory {
         CrashLog.census = {
             val c = com.tbm.iptv.data.Repo.content
             "live=${c?.live?.size} movies=${c?.movies?.size} series=${c?.series?.size} epg=${com.tbm.iptv.data.Epg.entryCount()} [${com.tbm.iptv.data.Epg.status}] " +
-                "img=${runCatching { coil.Coil.imageLoader(this).memoryCache?.size?.div(1024) }.getOrNull()}K"
+                "memo=${runCatching { com.tbm.iptv.data.Memo.total() }.getOrNull()} img=${runCatching { coil.Coil.imageLoader(this).memoryCache?.size?.div(1024) }.getOrNull()}K"
         }
         Prefs.init(this)
         Perf.seedIfRequested()

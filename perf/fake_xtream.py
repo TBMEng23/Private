@@ -90,8 +90,9 @@ def mkepg(path):
     fmt = lambda t: datetime.datetime.utcfromtimestamp(t).strftime("%Y%m%d%H%M%S +0000")
     with open(path, "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
-        for i in range(N_LIVE): f.write(f'<channel id="ch{i}"><display-name>Channel {i}</display-name></channel>\n')
-        for i in range(N_LIVE):
+        NE = min(N_LIVE, 12000)
+        for i in range(NE): f.write(f'<channel id="ch{i}"><display-name>Channel {i}</display-name></channel>\n')
+        for i in range(NE):
             for k in range(48):
                 a = t0 + k * 5400
                 d = (f"Episode {k} of show {i}. " + random.choice(words) + " story about " + random.choice(words) + ". ") * 4

@@ -26,7 +26,7 @@ class Xtream(private val p: Playlist) {
         val fresh = f.exists() && f.length() > 2 &&
             System.currentTimeMillis() - f.lastModified() < Prefs.refreshHours * 3_600_000L
         if (force || !fresh) {
-            try { Http.download(api(action), f) } catch (e: Exception) { if (!f.exists()) throw e }
+            try { Http.download(api(action), f) { com.tbm.iptv.player.PlayerHolder.current() != null } } catch (e: Exception) { if (!f.exists()) throw e }
         }
         return f
     }

@@ -555,7 +555,8 @@ object Prefs {
 
     /** טעינה חסכונית – קטגוריות מוסתרות/מסוננות לא נטענות לזיכרון כלל */
     var leanLoad: Boolean
-        get() = bool("lean_load", false)
+        // בסטרימר חלש – פעיל כברירת מחדל: קטגוריות מוסתרות/מסוננות לא נטענות לזיכרון בכלל
+        get() = bool("lean_load", com.tbm.iptv.player.PlayerFactory.lowMem(com.tbm.iptv.App.instance))
         set(v) = setBool("lean_load", v)
 
     // ================= אפשרויות נגן =================

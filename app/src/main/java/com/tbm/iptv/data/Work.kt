@@ -28,11 +28,37 @@ object Work {
  * המפתח הוא hash של הטקסט (חסכוני בזיכרון בסטרימר).
  */
 class Memo(private val name: String) {
-    private val map = HashMap<Int, Int>()
+    // מפה של מספרים בלבד (בלי אובייקטים לכל רשומה) – 12 בתים לרשומה במקום ~50; ברשימה של 280 אלף פריטים זה ההבדל בין 3MB ל-15MB לכל זיכרון
+    private var keys = IntArray(1024)
+    private var vals = IntArray(1024)
+    private var used = BooleanArray(1024)
+    private var size = 0
     @Volatile private var loaded = false
     @Volatile private var dirty = 0
     // הגרסה בשם הקובץ: אם בעדכון שונו כללי הזיהוי – ההחלטות נבנות מחדש
     private val file get() = File(com.tbm.iptv.App.instance.filesDir, "memo_${name}_${com.tbm.iptv.BuildConfigLite.RULES}.bin")
+
+    private fun slot(k: Int): Int {
+        val mask = keys.size - 1
+        var i = (k * -0x61c88647) ushr 7 and mask
+        while (used[i] && keys[i] != k) i = (i + 1) and mask
+        return i
+    }
+
+    private fun grow() {
+        val ok = keys; val ov = vals; val ou = used
+        keys = IntArray(ok.size * 2); vals = IntArray(ok.size * 2); used = BooleanArray(ok.size * 2)
+        for (j in ok.indices) if (ou[j]) { val i = slot(ok[j]); keys[i] = ok[j]; vals[i] = ov[j]; used[i] = true }
+    }
+
+    private fun put(k: Int, v: Int) {
+        if ((size + 1) * 2 > keys.size) grow()
+        val i = slot(k)
+        if (!used[i]) { used[i] = true; keys[i] = k; size++ }
+        vals[i] = v
+    }
+
+    private fun getOrNull(k: Int): Int? { val i = slot(k); return if (used[i]) vals[i] else null }
 
     private fun load() {
         if (loaded) return
@@ -42,7 +68,7 @@ class Memo(private val name: String) {
                 val f = file
                 if (f.exists()) DataInputStream(f.inputStream().buffered()).use { i ->
                     val n = i.readInt()
-                    repeat(n) { map[i.readInt()] = i.readInt() }
+                    repeat(n) { put(i.readInt(), i.readInt()) }
                 }
             }
             loaded = true
@@ -55,9 +81,9 @@ class Memo(private val name: String) {
     fun get(key: String, compute: () -> Int): Int {
         load()
         val h = key.hashCode()
-        synchronized(this) { map[h] }?.let { return it }
+        synchronized(this) { getOrNull(h) }?.let { return it }
         val v = compute()
-        synchronized(this) { map[h] = v; dirty++ }
+        synchronized(this) { put(h, v); dirty++ }
         return v
     }
 
@@ -67,16 +93,21 @@ class Memo(private val name: String) {
     fun flush() {
         if (dirty == 0) return
         runCatching {
-            val snap = synchronized(this) { dirty = 0; HashMap(map) }
-            // לא לגדול בלי סוף: אם יותר מ-300 אלף – מתחילים מחדש (ייבנה שוב בהדרגה)
-            if (snap.size > 300_000) { synchronized(this) { map.clear() }; file.delete(); return }
+            // לא לגדול בלי סוף: אם יותר מ-600 אלף – מתחילים מחדש (ייבנה שוב בהדרגה)
+            if (size > 600_000) { synchronized(this) { keys = IntArray(1024); vals = IntArray(1024); used = BooleanArray(1024); size = 0; dirty = 0 }; file.delete(); return }
             val tmp = File(file.path + ".tmp")
-            DataOutputStream(tmp.outputStream().buffered()).use { o ->
-                o.writeInt(snap.size); snap.forEach { (k, v) -> o.writeInt(k); o.writeInt(v) }
+            synchronized(this) {
+                dirty = 0
+                DataOutputStream(tmp.outputStream().buffered()).use { o ->
+                    o.writeInt(size)
+                    for (j in keys.indices) if (used[j]) { o.writeInt(keys[j]); o.writeInt(vals[j]) }
+                }
             }
             tmp.renameTo(file)
         }
     }
+
+    fun count() = size
 
     companion object {
         val adultName = Memo("adult_name")
@@ -86,6 +117,7 @@ class Memo(private val name: String) {
         val hebDub = Memo("heb_dub")
         private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub)
         fun flushAll() { all.forEach { it.flush() } }
+        fun total() = all.sumOf { it.count() }
         /** טעינה מראש ברקע בפתיחת האפליקציה + שמירה תקופתית; ניקוי קבצים של גרסאות קודמות */
         fun start() {
             Repo.scope.launch(Work.one) {
