@@ -34,6 +34,8 @@ def wait_text(label, secs):
         time.sleep(4)
     P("timeout waiting", label); return False
 def launch(seed, clear=True):
+    # מסך כמו בסטרימר (Mi Box 3): 1920x1080, xhdpi
+    sh("wm size 1920x1080"); sh("wm density 320")
     sh(f"am force-stop {PKG}")
     if clear: sh(f"pm clear {PKG}")
     sh(f"setprop debug.tbm.seed http://10.0.2.2:8000/{seed}"); sh("setprop debug.tbm.perf 1"); sh("setprop debug.tbm.perfms 80")
@@ -132,8 +134,16 @@ def mem():
     g = lambda k: (re.search(rf"^\s*{k}:\s+(\d+)", m, re.M) or [None, "?"])[1]
     return f"java={g('Java Heap')}K native={g('Native Heap')}K gfx={g('Graphics')}K total={g('TOTAL')}K"
 
+def focus_poster():
+    """מעביר את הסימון לפוסטר הראשון: לוחץ עליו ונכנס, וחוזר אחורה (הסימון חוזר לפוסטר)"""
+    for t, x, y in nodes():
+        if re.search(r"\(\d{4}\)", t) and y > 200:
+            sh(f"input tap {x} {y}"); P("focus via", t, x, y); time.sleep(5); key(4); time.sleep(4); return True
+    P("no poster to focus"); return False
+
 def scroll_test(tag, downs=70):
     """גלילה בשלט בין שורות הקטגוריות (פוסטרים אמיתיים) – כמו שתמיר עושה בסטרימר"""
+    focus_poster(); shot(f"{tag}-start")
     pid0 = sh("pidof " + PKG).strip(); P(f"[{tag}] pid", pid0, mem())
     deaths = 0
     for i in range(downs):

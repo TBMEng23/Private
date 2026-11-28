@@ -3,7 +3,7 @@ package com.tbm.iptv
 import android.app.Application
 import com.tbm.iptv.data.Prefs
 
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -30,6 +30,38 @@ class App : Application() {
         }
     }
 
+    /**
+     * טוען התמונות (פוסטרים/לוגואים) – מותאם לסטרימר חלש, כמו באפליקציות הגדולות:
+     *  • כל תמונה מפוענחת רק בגודל שבו היא מוצגת (פוסטר 2000x3000 מהספק → ~240x360) ולא בגודל המקור
+     *  • במכשיר חלש: מטמון זיכרון קטן וקבוע, צבע 16-bit (חצי זיכרון), עד 2 פענוחים במקביל
+     *  • מטמון קבוע בדיסק – גלילה חוזרת לא מורידה ולא מפענחת שוב מהרשת
+     */
+    override fun newImageLoader(): coil.ImageLoader {
+        val low = com.tbm.iptv.player.PlayerFactory.lowMem(this)
+        return coil.ImageLoader.Builder(this)
+            .okHttpClient { com.tbm.iptv.data.Http.client }
+            .memoryCache {
+                coil.memory.MemoryCache.Builder(this)
+                    .apply { if (low) maxSizeBytes(14 * 1024 * 1024) else maxSizePercent(0.15) }
+                    .build()
+            }
+            .diskCache {
+                coil.disk.DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(250L * 1024 * 1024).build()
+            }
+            .respectCacheHeaders(false)
+            .crossfade(false)
+            .allowRgb565(low)
+            // במכשיר חלש: בלי תמונות "חומרה" – זיכרון הגרפיקה בסטרימר קטן ומוגבל, ומילוי שלו מפיל את האפליקציה בלי הודעה
+            .allowHardware(!low)
+            .apply {
+                if (low) {
+                    decoderDispatcher(kotlinx.coroutines.Dispatchers.IO.limitedParallelism(2))
+                    fetcherDispatcher(kotlinx.coroutines.Dispatchers.IO.limitedParallelism(4))
+                }
+            }
+            .build()
+    }
+
     companion object {
         lateinit var instance: App
             private set
@@ -42,6 +74,7 @@ class App : Application() {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { com.tbm.iptv.ui.clearUiCaches() }
             runCatching { com.tbm.iptv.data.Catalog.trim() }
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
         }
     }
 }
