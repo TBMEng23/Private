@@ -398,8 +398,8 @@ class PlayerActivity : FragmentActivity() {
                         if (!ui.isLive && player.currentPosition > 0) lastGoodPos = player.currentPosition
                         player.stop()
                         runCatching { com.tbm.iptv.data.Http.client.connectionPool.evictAll() }
-                        ui.errorActions = false; ui.error = L("הרשת השתנתה – מתחבר מחדש…")
-                        lifecycleScope.launch { delay(3000); retry = 0; reload() }
+                        ui.errorActions = false; ui.error = L("מתחבר מחדש…")
+                        lifecycleScope.launch { delay(3000); retry = 0; limitRetry = 0; reload() }
                     }
                 }
             }
@@ -436,10 +436,17 @@ class PlayerActivity : FragmentActivity() {
             }
         }
         if (!live && player.currentPosition > 0) lastGoodPos = player.currentPosition
+        // אין רשת כרגע – לא "שורפים" ניסיונות; כשהרשת תחזור (onAvailable) הניגון יתחדש לבד
+        val hasNet = runCatching {
+            val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            cm.activeNetwork != null
+        }.getOrDefault(true)
+        if (!hasNet) { ui.errorActions = false; ui.error = L("מתחבר מחדש…"); netReady = true; return }
         val code0 = httpCode(e)
         // הספק עדיין מחזיק את החיבור הקודם (מעבר רשת / מכשיר אחר) – מחכים יותר זמן עד שישחרר
         if (code0 == 429 || code0 == 509 || (code0 != null && code0 in 456..463) || (code0 == 403 && retry < 4)) {
-            val waits = longArrayOf(3, 5, 8, 10, 15, 20, 20, 20)
+            // הספק משחרר חיבור ישן (מהרשת הקודמת) רק אחרי זמן מה – מנסים בשקט עד כ-4 דקות
+            val waits = longArrayOf(3, 5, 8, 10, 15, 20, 25, 30, 30, 30, 30, 30)
             if (limitRetry < waits.size) {
                 val w = waits[limitRetry++]
                 ui.errorActions = false
@@ -449,13 +456,14 @@ class PlayerActivity : FragmentActivity() {
                 return
             }
         }
-        val max = if (live) 5 else 3
+        val max = if (live) 8 else 6
         if (retry < max) {
             retry++
             ui.errorActions = false
-            ui.error = L("מתחבר מחדש… ({0}/{1})", retry, max)
+            ui.error = L("מתחבר מחדש…")
+            runCatching { com.tbm.iptv.data.Http.client.connectionPool.evictAll() }
             lifecycleScope.launch {
-                delay(2000L * retry)
+                delay(minOf(2000L * retry, 10_000L))
                 reload()
             }
             return

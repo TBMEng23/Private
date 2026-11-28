@@ -200,7 +200,14 @@ fun PlayerScreen(a: PlayerActivity) {
             modifier = Modifier.align(Alignment.Center).background(Color(0xAA000000), RoundedCornerShape(10.dp)).padding(16.dp),
         )
 
-        ui.error?.let {
+        // חיבור מחדש אוטומטי: רק סימן רענון קטן, בלי טקסט ומספרי ניסיונות (כמו בכל אפליקציה)
+        if (ui.error != null && !ui.errorActions) {
+            Box(Modifier.align(Alignment.Center).size(64.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(44.dp), color = Color.White, strokeWidth = 3.dp)
+                Icon(Icons.Filled.Refresh, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        if (ui.errorActions) ui.error?.let {
             Column(
                 Modifier.align(Alignment.Center).background(Color(0xDD000000), RoundedCornerShape(12.dp)).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
