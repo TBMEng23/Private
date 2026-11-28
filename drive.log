@@ -1,0 +1,200 @@
+skip account
+tap Tamir 1256 630
+home after 13 s
+tap סרטים 1836 313
+shot scroll-movies
+focus via Black Black (2023) FHD 1604 862
+shot movies-curated-start
+[movies-curated] pid 3928 java=39464K native=67928K gfx=0K total=151215K
+[movies-curated] down 10: pid=3928 java=40680K native=63960K gfx=0K total=149645K
+[movies-curated] down 20: pid=3928 java=38152K native=44672K gfx=0K total=128391K
+[movies-curated] down 30: pid=3928 java=36736K native=50712K gfx=0K total=133125K
+[movies-curated] down 40: pid=3928 java=39732K native=48676K gfx=0K total=134100K
+[movies-curated] down 50: pid=3928 java=38352K native=50756K gfx=0K total=134896K
+[movies-curated] down 60: pid=3928 java=37244K native=50360K gfx=0K total=133658K
+[movies-curated] down 70: pid=3928 java=37804K native=47088K gfx=0K total=131164K
+shot movies-curated-end
+   ! 11-28 20:55:25.593 D/AndroidRuntime( 4109): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:25.629 D/AndroidRuntime( 4109): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:55:26.671 D/AndroidRuntime( 4109): Shutting down VM
+   ! 11-28 20:55:26.816 D/AndroidRuntime( 4122): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:26.859 D/AndroidRuntime( 4122): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:26.866 D/AndroidRuntime( 4122): Shutting down VM
+   ! 11-28 20:55:35.187 D/AndroidRuntime( 4141): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:35.222 D/AndroidRuntime( 4141): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:55:36.341 D/AndroidRuntime( 4141): Shutting down VM
+   ! 11-28 20:55:36.441 D/AndroidRuntime( 4155): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:36.507 D/AndroidRuntime( 4155): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:36.518 D/AndroidRuntime( 4155): Shutting down VM
+   ! 11-28 20:55:41.594 D/AndroidRuntime( 4165): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:41.630 D/AndroidRuntime( 4165): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:41.635 D/AndroidRuntime( 4165): Shutting down VM
+   ! 11-28 20:55:46.339 D/AndroidRuntime( 4188): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:46.375 D/AndroidRuntime( 4188): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:46.383 D/AndroidRuntime( 4188): Shutting down VM
+   ! 11-28 20:55:46.969 D/AndroidRuntime( 4198): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:47.004 D/AndroidRuntime( 4198): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:47.014 D/AndroidRuntime( 4198): Shutting down VM
+   ! 11-28 20:55:47.550 D/AndroidRuntime( 4208): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:47.585 D/AndroidRuntime( 4208): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:47.592 D/AndroidRuntime( 4208): Shutting down VM
+   ! 11-28 20:55:48.141 D/AndroidRuntime( 4218): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:48.177 D/AndroidRuntime( 4218): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:48.291 D/AndroidRuntime( 4218): Shutting down VM
+   ! 11-28 20:55:49.060 D/AndroidRuntime( 4228): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:49.094 D/AndroidRuntime( 4228): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:49.112 D/AndroidRuntime( 4228): Shutting down VM
+   ! 11-28 20:55:49.587 D/AndroidRuntime( 4238): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:49.622 D/AndroidRuntime( 4238): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:49.637 D/AndroidRuntime( 4238): Shutting down VM
+   ! 11-28 20:55:49.945 D/AndroidRuntime( 4248): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:50.003 D/AndroidRuntime( 4248): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:50.007 D/AndroidRuntime( 4248): Shutting down VM
+   ! 11-28 20:55:50.533 D/AndroidRuntime( 4258): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:55:50.568 D/AndroidRuntime( 4258): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:55:50.575 D/AndroidRuntime( 4258): Shutting down VM
+   ! 11-28 20:55:51.221 D/AndroidRuntime( 4268): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+[movies-curated] RESULT deaths=0 alive=True java=38316K native=61372K gfx=0K total=146252K
+tap סרטים 1836 313
+NOT FOUND 📂 קטגוריות הספק
+shot scroll-provider
+focus via First Dream (1995) 4K 1671 295
+shot movies-provider-start
+[movies-provider] pid 3928 java=36916K native=45892K gfx=0K total=129667K
+[movies-provider] down 10: pid=3928 java=36764K native=44020K gfx=0K total=127627K
+[movies-provider] down 20: pid=3928 java=38664K native=44612K gfx=0K total=130015K
+[movies-provider] down 30: pid=3928 java=40284K native=52564K gfx=0K total=139611K
+[movies-provider] down 40: pid=3928 java=40804K native=54200K gfx=0K total=141755K
+[movies-provider] down 50: pid=3928 java=38992K native=58868K gfx=0K total=144613K
+[movies-provider] down 60: pid=3928 java=41276K native=55524K gfx=0K total=143496K
+[movies-provider] down 70: pid=3928 java=39976K native=52512K gfx=0K total=139104K
+[movies-provider] down 80: pid=3928 java=36172K native=52008K gfx=0K total=134776K
+[movies-provider] down 90: pid=3928 java=35936K native=48068K gfx=0K total=130604K
+shot movies-provider-end
+   ! 11-28 20:56:54.743 D/AndroidRuntime( 5513): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:56:54.781 D/AndroidRuntime( 5513): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:56:55.855 D/AndroidRuntime( 5513): Shutting down VM
+   ! 11-28 20:56:55.952 D/AndroidRuntime( 5526): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:56:55.988 D/AndroidRuntime( 5526): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:56:56.006 D/AndroidRuntime( 5526): Shutting down VM
+   ! 11-28 20:57:01.100 D/AndroidRuntime( 5538): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:01.136 D/AndroidRuntime( 5538): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:57:02.194 D/AndroidRuntime( 5538): Shutting down VM
+   ! 11-28 20:57:10.466 D/AndroidRuntime( 5558): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:10.503 D/AndroidRuntime( 5558): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:57:11.548 D/AndroidRuntime( 5558): Shutting down VM
+   ! 11-28 20:57:11.649 D/AndroidRuntime( 5571): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:11.686 D/AndroidRuntime( 5571): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:11.694 D/AndroidRuntime( 5571): Shutting down VM
+   ! 11-28 20:57:16.779 D/AndroidRuntime( 5582): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:16.815 D/AndroidRuntime( 5582): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:16.819 D/AndroidRuntime( 5582): Shutting down VM
+   ! 11-28 20:57:21.203 D/AndroidRuntime( 5602): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:21.238 D/AndroidRuntime( 5602): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:21.244 D/AndroidRuntime( 5602): Shutting down VM
+   ! 11-28 20:57:21.770 D/AndroidRuntime( 5612): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:21.806 D/AndroidRuntime( 5612): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:21.812 D/AndroidRuntime( 5612): Shutting down VM
+   ! 11-28 20:57:22.337 D/AndroidRuntime( 5622): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:22.373 D/AndroidRuntime( 5622): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:22.378 D/AndroidRuntime( 5622): Shutting down VM
+   ! 11-28 20:57:22.904 D/AndroidRuntime( 5632): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:22.942 D/AndroidRuntime( 5632): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:22.947 D/AndroidRuntime( 5632): Shutting down VM
+   ! 11-28 20:57:23.476 D/AndroidRuntime( 5642): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:23.512 D/AndroidRuntime( 5642): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:23.527 D/AndroidRuntime( 5642): Shutting down VM
+   ! 11-28 20:57:24.008 D/AndroidRuntime( 5652): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:24.044 D/AndroidRuntime( 5652): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:24.083 D/AndroidRuntime( 5652): Shutting down VM
+   ! 11-28 20:57:24.254 D/AndroidRuntime( 5662): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:57:24.291 D/AndroidRuntime( 5662): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:57:24.296 D/AndroidRuntime( 5662): Shutting down VM
+   ! 11-28 20:57:24.841 D/AndroidRuntime( 5672): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+[movies-provider] RESULT deaths=0 alive=True java=35896K native=48060K gfx=0K total=130588K
+tap סדרות 1836 391
+focus via Bluey 5 (1995) 1637 788
+shot series-start
+[series] pid 3928 java=41000K native=50704K gfx=0K total=128641K
+[series] down 10: pid=3928 java=40524K native=61956K gfx=0K total=139487K
+[series] down 20: pid=3928 java=41656K native=56220K gfx=0K total=134905K
+[series] down 30: pid=3928 java=41676K native=54320K gfx=0K total=133077K
+[series] down 40: pid=3928 java=38776K native=57112K gfx=0K total=133000K
+[series] down 50: pid=3928 java=42168K native=55496K gfx=0K total=134812K
+[series] down 60: pid=3928 java=39476K native=55156K gfx=0K total=131752K
+[series] down 70: pid=3928 java=38312K native=49904K gfx=0K total=125220K
+shot series-end
+   ! 11-28 20:58:47.292 D/AndroidRuntime( 7297): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:58:47.333 D/AndroidRuntime( 7297): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:58:48.382 D/AndroidRuntime( 7297): Shutting down VM
+   ! 11-28 20:58:48.480 D/AndroidRuntime( 7310): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:58:48.517 D/AndroidRuntime( 7310): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:58:48.530 D/AndroidRuntime( 7310): Shutting down VM
+   ! 11-28 20:58:56.617 D/AndroidRuntime( 7324): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:58:56.656 D/AndroidRuntime( 7324): Calling main entry com.android.commands.uiautomator.Launcher
+   ! 11-28 20:58:57.708 D/AndroidRuntime( 7324): Shutting down VM
+   ! 11-28 20:58:57.811 D/AndroidRuntime( 7339): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+   ! 11-28 20:58:57.850 D/AndroidRuntime( 7339): Calling main entry com.android.commands.input.Input
+   ! 11-28 20:58:57.857 D/AndroidRuntime( 7339): Shutting down VM
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): FATAL EXCEPTION: AsyncDvrDbTask-0
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): Process: com.android.tv, PID: 7350
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): java.lang.RuntimeException: An error occurred while executing doInBackground()
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.os.AsyncTask$3.done(AsyncTask.java:354)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.FutureTask.finishCompletion(FutureTask.java:383)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.FutureTask.setException(FutureTask.java:252)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.FutureTask.run(FutureTask.java:271)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.lang.Thread.run(Thread.java:764)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): Caused by: android.database.sqlite.SQLiteException: no such column: failed_reason (code 1 SQLITE_ERROR): , while compiling: SELECT _id, priority, type, input_id, channel_id, program_id, program_title, start_time_utc_millis, end_time_utc_millis, season_numb
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteConnection.nativePrepareStatement(Native Method)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteConnection.acquirePreparedStatement(SQLiteConnection.java:903)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteConnection.prepare(SQLiteConnection.java:514)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteSession.prepare(SQLiteSession.java:588)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteProgram.<init>(SQLiteProgram.java:58)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteQuery.<init>(SQLiteQuery.java:37)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteDirectCursorDriver.query(SQLiteDirectCursorDriver.java:46)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteDatabase.rawQueryWithFactory(SQLiteDatabase.java:1408)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteQueryBuilder.query(SQLiteQueryBuilder.java:399)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.database.sqlite.SQLiteQueryBuilder.query(SQLiteQueryBuilder.java:294)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at com.android.tv.dvr.provider.DvrDatabaseHelper.query(DvrDatabaseHelper.java:276)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at com.android.tv.dvr.provider.AsyncDvrDbTask$AsyncDvrQueryScheduleTask.doInDvrBackground(AsyncDvrDbTask.java:128)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at com.android.tv.dvr.provider.AsyncDvrDbTask$AsyncDvrQueryScheduleTask.doInDvrBackground(AsyncDvrDbTask.java:115)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at com.android.tv.dvr.provider.AsyncDvrDbTask.doInBackground(AsyncDvrDbTask.java:65)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at android.os.AsyncTask$2.call(AsyncTask.java:333)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+   ! 11-28 20:59:02.363 E/AndroidRuntime( 7350): 	... 3 more
+[series] RESULT deaths=0 alive=True java=37704K native=50340K gfx=0K total=125252K
+SCROLL SUMMARY deaths: curated=0 provider=0 series=0
+tap סרטים 1836 313
+open movie Black Black (2023) FHD
+details: ['חזרה', 'Black Black (2023) FHD', ' TMDb 8.5', 'נגן', 'מועדף', '🎞 מקורות (2)', 'שחקנים', 'טריילר', 'תמונות']
+tap נגן 1638 768
+play t=5s diag=[] mem=java=55512K native=55960K gfx=0K total=189496K
+play t=10s diag=[] mem=java=58792K native=50456K gfx=0K total=180462K
+play t=15s diag=[] mem=java=67416K native=50140K gfx=0K total=188944K
+play t=20s diag=[] mem=java=73252K native=50136K gfx=0K total=195049K
+play t=25s diag=[] mem=java=80212K native=50148K gfx=0K total=202092K
+play t=30s diag=[] mem=java=86700K native=49956K gfx=0K total=208340K
+shot play-20s
+   play: 11-28 21:00:32.584 W/com.tbm.iptv( 3928): Accessing hidden method Landroid/media/AudioTrack$Builder;->setOffloadedPlayback(Z)Landroid/media/AudioTrack$Builder; (dark greylist, linking)
+   play: 25 W/TBMPERF ( 3928): BLOCK 377ms | ours: PlayerActivity.setupCast:906 <- PlayerActivity.onCreate:267 | top: MediaRouter.getInstance <- CastContext.getSharedInstance <- PlayerActivity.setupCast <- PlayerActivity.onCreate
+   play: 11-28 21:00:33.416 W/TBMPERF ( 3928): BLOCK 491ms | ours: - | top: ThreadedRenderer.nSetStopped <- ThreadedRenderer.setStopped <- ViewRootImpl.performDraw <- ViewRootImpl.performTraversals
+   play: RF ( 3928): BLOCK 120ms | ours: - | top: AndroidUiDispatcher.nextTask <- AndroidUiDispatcher.performTrampolineDispatch <- AndroidUiDispatcher.access$performTrampolineDispatch <- AndroidUiDispatcher$dispatchCallback$1.run
+   play: ): BLOCK 1451ms | ours: AutoSync.cues:141 <- PlayerActivity.startAutoSync:1097 <- PlayerActivity$applySubtitle$1$1.invokeSuspend:1059 | top: Matcher.setInputImpl <- Matcher.resetForInput <- Matcher.reset <- Matcher.reset
+   play: 11-28 21:01:15.327 W/TBMPERF ( 3928): BLOCK 95ms | ours: - | top: ThreadedRenderer.nSyncAndDrawFrame <- ThreadedRenderer.draw <- ViewRootImpl.draw <- ViewRootImpl.performDraw
+   play: 11-28 21:01:24.892 W/AudioTrack( 3928): getTimestamp() location moved from kernel to server
+   play: 11-28 21:01:31.288 W/TBMPERF ( 3928): BLOCK 100ms | ours: - | top: ThreadedRenderer.nSyncAndDrawFrame <- ThreadedRenderer.draw <- ViewRootImpl.draw <- ViewRootImpl.performDraw
+tap טלוויזיה 1836 157
+shot epg-tv
+tv texts: ['TBM', 'בית', 'בית', 'טלוויזיה', 'טלוויזיה', 'לוח שידורים', 'לוח שידורים', 'סרטים', 'סרטים', 'סדרות', 'סדרות', 'מועדפים', 'מועדפים', 'הקלטות', 'הקלטות', 'מולטי-ויו', 'מולטי-ויו', 'קבצים במכשיר', 'קבצים במכשיר', 'חיפוש', 'חיפוש', 'Tamir', 'Tamir', 'רשימות', 'רשימות', 'הגדרות', 'הגדרות', 'הסתר קטגוריות', 'טלוויזיה', 'חיפוש']
+shot epg-tv-scrolled
+epg mem java=45936K native=51464K gfx=0K total=162287K
+[epg-tv] blocks>80ms: 1
+    BLOCK 137ms | ours: - | top: ThreadedRenderer.nPauseSurface <- ThreadedRenderer.pauseSurface <- ViewRootImpl.performTraversals <- ViewRootImpl.doTraversal
+tap Tamir 1256 630
+home after 8 s
+tap טלוויזיה 1836 157
+shot epg-restart
+   restart: 11-28 21:02:19.241 W/TBMPERF (11419): EPG opened from disk rows=126936 chans=2976
+EPG RESTART mem java=34716K native=19924K gfx=0K total=113813K tv texts: ['TBM', 'בית', 'בית', 'טלוויזיה', 'טלוויזיה', 'לוח שידורים', 'לוח שידורים', 'סרטים', 'סרטים', 'סדרות', 'סדרות', 'מועדפים', 'מועדפים', 'הקלטות', 'הקלטות', 'מולטי-ויו', 'מולטי-ויו', 'קבצים במכשיר', 'קבצים במכשיר', 'חיפוש']

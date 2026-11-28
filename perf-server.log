@@ -1,0 +1,6 @@
+img sizes {'small': [99468, 99400, 97895], 'big': [273926, 264731], 'logo': [45352]}
+video bytes 115569898
+/home/runner/work/Private/Private/perf/fake_xtream.py:90: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+  fmt = lambda t: datetime.datetime.utcfromtimestamp(t).strftime("%Y%m%d%H%M%S +0000")
+epg bytes 195179996
+sizes {'get_live_categories': 228, 'get_vod_categories': 188, 'get_series_categories': 128, 'get_live_streams': 54000, 'get_vod_streams': 183000, 'get_series': 48500}
