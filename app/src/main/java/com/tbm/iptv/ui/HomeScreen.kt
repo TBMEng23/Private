@@ -1717,10 +1717,12 @@ private fun CategoryStrip(
     title: String, list0: List<Entry>, kind: Kind, favs: Set<String>, nav: (Screen) -> Unit, onSeeAll: (() -> Unit)?, onLong: (Entry) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val list = rememberDeduped(list0)
+    // בשורה מוצגים רק 30 – מסירים כפילויות רק מתחילת הרשימה (קטגוריה של אלפי פריטים לא מעבדת הכל בכל גלילה)
+    val head = remember(list0) { if (list0.size > 150) list0.subList(0, 150) else list0 }
+    val list = rememberDeduped(head)
     val shown = remember(list) { list.take(30) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$title (${list.size})", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        Text("$title (${if (list0.size > 150) list0.size else list.size})", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (onSeeAll != null) com.tbm.iptv.ui.TvTextButton(onClick = onSeeAll) { Text(L("הכל ›"), fontWeight = FontWeight.Bold) }
         else Spacer(Modifier.height(44.dp))
@@ -1729,8 +1731,8 @@ private fun CategoryStrip(
         if (kind == Kind.LIVE) {
             val chans = shown.filterIsInstance<Channel>()
             itemsIndexed(chans) { i, c -> ChannelCard(c, c.key in favs, { onLong(c) }) {
-                val all = list.filterIsInstance<Channel>()
-                Launcher.play(ctx, all.map { it.toPlay() }, i)
+                val all = list0.filterIsInstance<Channel>()
+                Launcher.play(ctx, all.map { it.toPlay() }, all.indexOf(c).coerceAtLeast(0))
             } }
         } else items(shown) { e ->
             val r = remember(e.key) { Prefs.resume(e.key) }
