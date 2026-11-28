@@ -16,12 +16,30 @@ interface Entry {
     val logo: String?
 }
 
-data class Channel(
+/**
+ * כתובות (לוגו / זרם) נשמרות דחוסות: החלק המשותף (שרת + תיקייה) נשמר פעם אחת לכל הרשימה, ולכל פריט רק שם הקובץ.
+ * ברשימה של מאות אלפי פריטים זה חוסך עשרות MB בסטרימר.
+ */
+object Compact {
+    private val pool = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun head(u: String?): String? {
+        if (u == null) return null
+        val i = u.lastIndexOf('/')
+        if (i <= 0 || i >= u.length - 1) return null
+        val h = u.substring(0, i + 1)
+        return pool.putIfAbsent(h, h) ?: h
+    }
+    fun tail(u: String?, head: String?): String? = if (u == null) null else if (head == null) u else u.substring(head.length)
+    fun join(head: String?, tail: String?): String? = if (tail == null) null else if (head == null) tail else head + tail
+    fun clear() = pool.clear()
+}
+
+class Channel(
     override val key: String,
     override val name: String,
-    override val logo: String?,
+    logo: String?,
     override val group: String,
-    val url: String,
+    url: String,
     val kind: Kind,
     val streamId: Int? = null,
     val epgId: String? = null,
@@ -35,20 +53,45 @@ data class Channel(
     /** דירוג 0–10 (סרטים, 0 = אין) */
     val rating: Float = 0f,
 ) : Entry {
+    private val lH = Compact.head(logo)
+    private val lT = Compact.tail(logo, lH)
+    private val uH = Compact.head(url)
+    private val uT = Compact.tail(url, uH) ?: ""
+    override val logo: String? get() = Compact.join(lH, lT)
+    val hasLogo: Boolean get() = lT != null
+    val url: String get() = Compact.join(uH, uT) ?: ""
     val hasCatchup get() = archiveDays > 0 || catchupType != null
+
+    fun copy(name: String = this.name, group: String = this.group, url: String = this.url) =
+        Channel(key, name, logo, group, url, kind, streamId, epgId, archiveDays, catchupType, catchupSource, added, rating)
+
+    override fun equals(other: Any?) = other is Channel && other.key == key && other.name == name && other.group == group
+    override fun hashCode() = key.hashCode()
+    override fun toString() = "Channel($key, $name)"
 }
 
-data class SeriesItem(
+class SeriesItem(
     override val key: String,
     override val name: String,
-    override val logo: String?,
+    logo: String?,
     override val group: String,
     val seriesId: Int? = null,
     val plot: String? = null,
     val episodesM3u: List<Episode>? = null,
     val added: Long = 0,
     val rating: Float = 0f,
-) : Entry
+) : Entry {
+    private val lH = Compact.head(logo)
+    private val lT = Compact.tail(logo, lH)
+    override val logo: String? get() = Compact.join(lH, lT)
+
+    fun copy(name: String = this.name, group: String = this.group) =
+        SeriesItem(key, name, logo, group, seriesId, plot, episodesM3u, added, rating)
+
+    override fun equals(other: Any?) = other is SeriesItem && other.key == key && other.name == name && other.group == group
+    override fun hashCode() = key.hashCode()
+    override fun toString() = "SeriesItem($key, $name)"
+}
 
 data class Episode(
     val key: String,

@@ -118,6 +118,7 @@ class Xtream(private val p: Playlist) {
         fun grp(cats: Map<String, String>, id: String?) = (cats[id] ?: noGroup).let { pool.getOrPut(it) { it } }
         val pfx = "$base/live/${p.user}/${p.pass}/"
         val lean = Prefs.leanLoad
+        val low = com.tbm.iptv.player.PlayerFactory.lowMem(com.tbm.iptv.App.instance)
         val keepL = if (lean) Catalog.parentGroupFilter(Kind.LIVE) else null
         val keepM = if (lean) Catalog.parentGroupFilter(Kind.MOVIE) else null
         val keepS = if (lean) Catalog.parentGroupFilter(Kind.SERIES) else null
@@ -171,7 +172,7 @@ class Xtream(private val p: Playlist) {
                 logo = o["cover"]?.ifBlank { null },
                 group = g,
                 seriesId = id,
-                plot = o["plot"]?.ifBlank { null }?.take(600),
+                plot = o["plot"]?.ifBlank { null }?.take(if (low) 160 else 600),
                 added = (o["last_modified"]?.toLongOrNull() ?: 0L) * 1000,
                 rating = o["rating"]?.toFloatOrNull() ?: 0f,
             )
