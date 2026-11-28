@@ -90,14 +90,21 @@ def mkepg(path):
     fmt = lambda t: datetime.datetime.utcfromtimestamp(t).strftime("%Y%m%d%H%M%S +0000")
     with open(path, "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
-        for i in range(N_LIVE): f.write(f'<channel id="ch{i}"><display-name>Channel {i}</display-name></channel>\n')
-        for i in range(N_LIVE):
+        NE = min(N_LIVE, 12000)
+        for i in range(NE): f.write(f'<channel id="ch{i}"><display-name>Channel {i}</display-name></channel>\n')
+        for i in range(NE):
             for k in range(48):
                 a = t0 + k * 5400
                 d = (f"Episode {k} of show {i}. " + random.choice(words) + " story about " + random.choice(words) + ". ") * 4
                 f.write(f'<programme start="{fmt(a)}" stop="{fmt(a + 5400)}" channel="ch{i}"><title>{random.choice(words)} {random.choice(words)} {k}</title><desc>{d[:230]}</desc></programme>\n')
         f.write("</tv>\n")
-import os
+import os, subprocess
+# סרט בדיקה אמיתי (H.264 + AAC, 1080p, 3 דק') – כדי לבדוק שהניגון באמת מתחיל בסטרימר מדומה
+VID = "/tmp/test.mkv"
+if not os.path.exists(VID):
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
+                    "-t", "180", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "5M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", VID], check=False)
+print("video bytes", os.path.getsize(VID) if os.path.exists(VID) else -1, flush=True)
 EPG = "/tmp/epg.xml"; mkepg(EPG); print("epg bytes", os.path.getsize(EPG), flush=True)
 
 class H(BaseHTTPRequestHandler):
@@ -109,6 +116,24 @@ class H(BaseHTTPRequestHandler):
         elif u.path.endswith("player_api.php"):
             a = q.get("action", [""])[0]
             body = blobs.get(a) or (account if not a else b"[]")
+        elif u.path.startswith("/movie/") or u.path.startswith("/series/"):
+            size = os.path.getsize(VID); start, end = 0, size - 1
+            rng = self.headers.get("Range")
+            if rng and rng.startswith("bytes="):
+                a, _, b = rng[6:].partition("-"); start = int(a or 0); end = int(b) if b else size - 1
+                self.send_response(206); self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else: self.send_response(200)
+            self.send_header("Content-Type", "video/x-matroska"); self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1)); self.end_headers()
+            try:
+                with open(VID, "rb") as f:
+                    f.seek(start); left = end - start + 1
+                    while left > 0:
+                        b = f.read(min(1 << 16, left))
+                        if not b: break
+                        self.wfile.write(b); left -= len(b)
+            except Exception: pass
+            return
         elif u.path.endswith("xmltv.php"):
             self.send_response(200); self.send_header("Content-Type", "application/xml"); self.send_header("Content-Length", str(os.path.getsize(EPG))); self.end_headers()
             with open(EPG, "rb") as f:

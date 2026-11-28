@@ -26,8 +26,8 @@ jobs:
       - name: Fake Xtream server
         run: |
           pip install -q pillow
-          nohup python3 perf/fake_xtream.py 8000 > perf-server.log 2>&1 &
-          for i in $(seq 1 90); do curl -sf 'http://127.0.0.1:8000/player_api.php?username=t&password=t' >/dev/null && break; sleep 2; done; cat perf-server.log
+          nohup python3 perf/fake_xtream.py 8000 ${{ vars.PERF_SIZES || '54000 183000 48500' }} > perf-server.log 2>&1 &
+          for i in $(seq 1 150); do curl -sf 'http://127.0.0.1:8000/player_api.php?username=t&password=t' >/dev/null && break; sleep 2; done; cat perf-server.log
       - name: Run on Android 9 TV emulator (low memory)
         uses: reactivecircus/android-emulator-runner@v2
         with:

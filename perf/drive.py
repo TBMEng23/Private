@@ -184,6 +184,25 @@ if phase in ("all", "scroll"):
     d3 = scroll_test("series", 70)
     P(f"SCROLL SUMMARY deaths: curated={d1} provider={d2} series={d3}")
 
+if phase in ("all", "scroll", "play"):
+    # ניגון סרט אמיתי במצב סטרימר חלש: צריך להתחיל תוך כמה שניות (בלי שורת "טוען" ארוכה)
+    adb("logcat", "-c")
+    tap_text("סרטים"); time.sleep(6)
+    opened = False
+    for t, x, y in nodes():
+        if re.search(r"\(\d{4}\)", t) and y > 200: sh(f"input tap {x} {y}"); P("open movie", t); opened = True; break
+    time.sleep(6); P("details:", [t for t in texts() if len(t) > 1][:20])
+    tap_text("נגן") or tap_text("המשך")
+    for i in range(6):
+        time.sleep(5); tx = texts(); d = [t for t in tx if "בבאפר" in t or "buffered" in t]
+        P(f"play t={5 * (i + 1)}s diag={d[:1]} mem={mem()}")
+    shot("play-20s")
+    l = adb("logcat", "-d", "-v", "time", timeout=60).decode("utf-8", "replace")
+    for x in l.splitlines():
+        if any(k in x for k in ("ExoPlayerImpl", "MediaCodec", "PlaybackException", "TBMPERF", "AudioTrack")) and (" E/" in x or " W/" in x): P("   play:", x[-220:])
+    sh("dumpsys media_session | grep -i -E 'state=|position' | head -5", timeout=30)
+    key(4); time.sleep(3); key(4); time.sleep(3)
+
 if phase in ("all", "scroll", "epg"):
     # מדריך שידורים: מסך הטלוויזיה, זיכרון, ופתיחה מחדש (המדריך אמור להיפתח מהדיסק בלי בנייה מחדש)
     adb("logcat", "-c")
