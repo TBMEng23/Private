@@ -428,7 +428,9 @@ class PlayerActivity : FragmentActivity() {
                 if (!player.playWhenReady || ui.casting) { still = 0; return@repeat }
                 val p = player.currentPosition
                 val ahead = player.bufferedPosition - p
-                still = if (last >= 0 && kotlin.math.abs(p - last) < 300 && ahead > 3000) still + 2 else 0
+                // "מוכן לנגן" אבל הזמן לא זז, או באפר מלא (10+ שנ') והזמן לא זז – תקיעה של מפענח/שמע, לא רשת איטית
+                val stuck = player.playbackState == Player.STATE_READY || ahead > 10_000
+                still = if (last >= 0 && kotlin.math.abs(p - last) < 300 && stuck) still + 2 else 0
                 last = p
                 if (still >= 10) { switchToCompat(); return@launch }
             }
