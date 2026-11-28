@@ -691,6 +691,10 @@ private fun PlayerPage() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
             }
+            SwitchRow(L("מצב תאימות שמע (בלי Passthrough לרסיבר)"), Prefs.bool("audio_compat", false)) { Prefs.setBool("audio_compat", it) }
+            Text(L("השמע מפוענח באפליקציה במקום להישלח כמו שהוא לרסיבר/מקרן קול. מומלץ אם סרטים נתקעים בהתחלה או שאין קול. גם בלי זה – כשסרט נתקע בהתחלה, הנגן עובר לבד למצב הזה. חל מהניגון הבא."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             StepRow(L("קפיצה אחורה"), Prefs.seekBackSec, 120) { Prefs.seekBackSec = it }
             StepRow(L("קפיצה קדימה"), Prefs.seekFwdSec, 300) { Prefs.seekFwdSec = it }
             Text(L("חל על החיצים בשלט, הקשה כפולה וכפתורי הנגן. כפתור ⏩ בשלט קופץ פי 3."), fontSize = 12.sp,

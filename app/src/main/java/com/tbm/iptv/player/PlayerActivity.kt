@@ -336,9 +336,14 @@ class PlayerActivity : FragmentActivity() {
             cp.prepare(); cp.play()
             return
         }
+        // מצב הנגן לפריט הזה: תאימות רק אם כבר התברר שהוא צריך אותה
+        compatTried = false
+        val wantCompat = Prefs.bool("audio_compat", false) || item.key in compatItems
+        if (PlayerHolder.compat != wantCompat) { swapPlayer(wantCompat); compatTried = wantCompat }
         player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title), start)
         player.prepare()
         player.play()
+        watchStart()
 
         voice?.stop()
         if (Prefs.voiceDefault && item.kind != Kind.LIVE && !ui.voiceOn) toggleVoice()
@@ -380,6 +385,55 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private var stallJob: kotlinx.coroutines.Job? = null
+
+    // ---------------------------------------------------------------- מצב תאימות (שמע/מפענח)
+    private var compatTried = false
+    private var startWatch: kotlinx.coroutines.Job? = null
+    /** פריטים שכבר נדרש להם מצב תאימות בהפעלה הזו – מתחילים בו ישר */
+    private val compatItems = HashSet<String>()
+
+    private fun swapPlayer(compat: Boolean) {
+        player.removeListener(listener)
+        player = PlayerHolder.recreate(this, compat)
+        player.addListener(listener)
+        if (!ui.casting) playerView?.player = player
+    }
+
+    /** הסרט נתקע בהתחלה למרות שהנתונים הגיעו (או שגיאת מפענח/שמע) – בונים נגן במצב תאימות וממשיכים מאותו מקום */
+    private fun switchToCompat(): Boolean {
+        val item = current ?: return false
+        if (compatTried || PlayerHolder.compat) return false
+        compatTried = true
+        compatItems += item.key
+        val pos = if (ui.isLive) 0L else player.currentPosition
+        swapPlayer(true)
+        ui.errorActions = false; ui.error = null
+        val sf = subFile
+        if (sf != null) {
+            val file = SubtitleManager.writeFile(sf, ui.subOffset, cacheDir, subScale)
+            player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title, SubTrack(file, sf.mime, sf.lang, ui.subLabel ?: sf.lang)), pos)
+        } else player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title), pos)
+        player.prepare(); player.play()
+        toast(L("עובר למצב תאימות שמע…"))
+        return true
+    }
+
+    /** שומר על ההתחלה: אם המיקום לא זז 10 שניות בזמן שיש כבר נתונים בבאפר – הבעיה במפענח/שמע ולא ברשת */
+    private fun watchStart() {
+        startWatch?.cancel()
+        startWatch = lifecycleScope.launch {
+            var last = -1L; var still = 0
+            repeat(25) {
+                delay(2000)
+                if (!player.playWhenReady || ui.casting) { still = 0; return@repeat }
+                val p = player.currentPosition
+                val ahead = player.bufferedPosition - p
+                still = if (last >= 0 && kotlin.math.abs(p - last) < 300 && ahead > 3000) still + 2 else 0
+                last = p
+                if (still >= 10) { switchToCompat(); return@launch }
+            }
+        }
+    }
 
     /** מעבר Wi-Fi ⇄ סים כשה-Wi-Fi לא עובד (ראה CellFallback) */
     private val cell by lazy { CellFallback(this) { runOnUiThread { onNetSwitched() } } }
@@ -457,6 +511,13 @@ class PlayerActivity : FragmentActivity() {
             }
         }
         if (!live && player.currentPosition > 0) lastGoodPos = player.currentPosition
+        // שגיאת מפענח / שמע (למשל סוג שמע שהסטרימר או הרסיבר לא מסתדרים איתו) – מנסים פעם אחת במצב תאימות
+        val codecErr = e.errorCode in setOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
+        if (codecErr && switchToCompat()) return
         // אין רשת כרגע – לא "שורפים" ניסיונות; כשהרשת תחזור (onAvailable) הניגון יתחדש לבד
         val hasNet = runCatching {
             val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -1274,7 +1335,7 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onDestroy() {
         netCb?.let { cb -> runCatching { (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(cb) } }
-        stallJob?.cancel()
+        stallJob?.cancel(); startWatch?.cancel()
         runCatching { cell.backToDefault(notify = false) }
         runCatching { unregisterReceiver(pipReceiver) }
         saveProgress()

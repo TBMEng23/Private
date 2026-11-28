@@ -30,7 +30,11 @@ object PlayerFactory {
         return am?.isLowRamDevice == true || Runtime.getRuntime().maxMemory() <= 320L * 1024 * 1024
     }
 
-    fun create(ctx: Context): ExoPlayer {
+    /**
+     * compat = מצב תאימות: שמע מפוענח באפליקציה ל-PCM (בלי העברה ישירה של DTS/Dolby לרסיבר) ופענוח תוכנה מועדף.
+     * משמש כשסרט נתקע בהתחלה בסטרימר (מפענח/רסיבר שלא מסתדרים עם סוג השמע) – כמו "Passthrough כבוי" בנגנים אחרים.
+     */
+    fun create(ctx: Context, compat: Boolean = false): ExoPlayer {
         val low = lowMem(ctx)
         // לקוח לזרימה: זמן קריאה קצר – אחרי מעבר Wi-Fi⇄סלולר חיבור מת מתגלה תוך שניות ולא 90 שניות
         val streamClient = Http.client.newBuilder()
@@ -45,13 +49,14 @@ object PlayerFactory {
         val renderers = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
                 androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .apply { if (compat) @Suppress("DEPRECATION") setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES) }
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(AudioTap)))
                     .build()
         }
             // במכשיר חלש: FFmpeg רק כשאין מפענח חומרה (AC3/DTS וכו') – פענוח בתוכנה מעמיס על המעבד
-            .setExtensionRendererMode(if (low) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(if (low && !compat) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
         // באפר לפי ההגדרה: (מינימום, מקסימום, להתחלת ניגון, אחרי עצירה) בשניות + באפר אחורה
         val (minB, maxB, startB, reB) = when (Prefs.str("buffer_size", "normal")) {
@@ -151,9 +156,21 @@ object PlayerHolder {
     var miniTitle by mutableStateOf("")
 
     fun get(ctx: Context): ExoPlayer =
-        player ?: PlayerFactory.create(ctx.applicationContext).also { player = it }
+        player ?: com.tbm.iptv.data.Prefs.bool("audio_compat", false).let { c ->
+            PlayerFactory.create(ctx.applicationContext, c).also { player = it; compat = c } }
 
     fun current(): ExoPlayer? = player
+
+    /** האם הנגן הנוכחי במצב תאימות */
+    var compat = false
+        private set
+
+    /** בונה נגן חדש במצב הנתון (משחרר את הקודם) */
+    fun recreate(ctx: Context, compat: Boolean): ExoPlayer {
+        player?.release()
+        this.compat = compat
+        return PlayerFactory.create(ctx.applicationContext, compat).also { player = it }
+    }
 
     fun release() {
         miniActive = false
