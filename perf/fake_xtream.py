@@ -43,15 +43,15 @@ def streams(n, cs, kind):
         year = 1980 + (i * 7) % 46
         q = random.choice(["", " 4K", " FHD", " HD", " (MULTI)", ""])
         if kind == "live":
-            out.append({"num": i + 1, "name": f"{name}{q}", "stream_id": i + 1, "stream_icon": "", "category_id": cid,
+            out.append({"num": i + 1, "name": f"{name}{q}", "stream_id": i + 1, "stream_icon": f"http://10.0.2.2:8000/img/l{i % 400}.png", "category_id": cid,
                         "epg_channel_id": f"ch{i}", "tv_archive": 1 if i % 9 == 0 else 0, "tv_archive_duration": 3})
         elif kind == "vod":
             # כפילויות: אותו שם בכמה איכויות
             nm = f"{name} ({year}){q}" if i % 4 else f"{title(i - 1)} ({1980 + ((i - 1) * 7) % 46}){q}"
-            out.append({"num": i + 1, "name": nm, "stream_id": i + 1, "stream_icon": "", "category_id": cid,
+            out.append({"num": i + 1, "name": nm, "stream_id": i + 1, "stream_icon": f"http://10.0.2.2:8000/img/v{i}.jpg", "category_id": cid,
                         "container_extension": "mkv", "added": str(now - (i * 3700) % (86400 * 400)), "rating": str(round(random.uniform(4, 9), 1))})
         else:
-            out.append({"num": i + 1, "name": f"{name} ({year})", "series_id": i + 1, "cover": "", "category_id": cid,
+            out.append({"num": i + 1, "name": f"{name} ({year})", "series_id": i + 1, "cover": f"http://10.0.2.2:8000/img/s{i}.jpg", "category_id": cid,
                         "plot": "A story about " + name + ". " * 3, "last_modified": str(now - (i * 5300) % (86400 * 400)),
                         "rating": str(round(random.uniform(4, 9), 1))})
     return out
@@ -66,6 +66,23 @@ account = json.dumps({"user_info": {"username": "test", "status": "Active", "exp
                                     "active_cons": "0", "max_connections": "1", "created_at": str(now - 86400 * 30)},
                       "server_info": {"url": "10.0.2.2", "port": "8000", "timezone": "Asia/Jerusalem", "time_now": "2026-11-28 12:00:00"}}).encode()
 
+# פוסטרים בגדלים אמיתיים: ספקים מגישים לרוב 600x900, והרבה פעמים את המקור של TMDB (2000x3000)
+def mkimg(w, h, fmt, seed):
+    from PIL import Image, ImageDraw
+    import io
+    rnd = random.Random(seed)
+    im = Image.new("RGB", (w, h), (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)))
+    d = ImageDraw.Draw(im)
+    for _ in range(60):
+        x, y = rnd.randrange(w), rnd.randrange(h)
+        d.rectangle([x, y, x + rnd.randrange(w // 3), y + rnd.randrange(h // 3)], fill=(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)))
+    for _ in range(4000):
+        x, y = rnd.randrange(w), rnd.randrange(h); d.point((x, y), fill=(rnd.randrange(256),) * 3)
+    b = io.BytesIO(); im.save(b, fmt, quality=88); return b.getvalue()
+IMGS = {"small": [mkimg(600, 900, "JPEG", k) for k in range(3)], "big": [mkimg(2000, 3000, "JPEG", 10 + k) for k in range(2)],
+        "logo": [mkimg(512, 512, "PNG", 20)]}
+print("img sizes", {k: [len(x) for x in v] for k, v in IMGS.items()}, flush=True)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
@@ -75,6 +92,13 @@ class H(BaseHTTPRequestHandler):
         elif u.path.endswith("player_api.php"):
             a = q.get("action", [""])[0]
             body = blobs.get(a) or (account if not a else b"[]")
+        elif u.path.startswith("/img/"):
+            n = int("".join(ch for ch in u.path if ch.isdigit()) or 0)
+            if u.path.endswith(".png"): body, ct = IMGS["logo"][0], "image/png"
+            else: body, ct = (IMGS["big"][n % 2] if n % 5 < 2 else IMGS["small"][n % 3]), "image/jpeg"
+            time.sleep(0.05)
+            self.send_response(200); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(body))); self.end_headers()
+            self.wfile.write(body); return
         else:
             self.send_response(404); self.end_headers(); return
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers()

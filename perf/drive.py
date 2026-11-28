@@ -126,3 +126,48 @@ if phase in ("all", "kids"):
     while time.time() - t0 < 120 and not any("Cars" in t or "Moana" in t or "Frozen" in t for t in texts()): time.sleep(2)
     P("KIDS RESTART content after", int(time.time() - t0), "s")
     dumplog("kids-restart")
+
+def mem():
+    m = sh(f"dumpsys meminfo {PKG}", timeout=40)
+    g = lambda k: (re.search(rf"^\s*{k}:\s+(\d+)", m, re.M) or [None, "?"])[1]
+    return f"java={g('Java Heap')}K native={g('Native Heap')}K gfx={g('Graphics')}K total={g('TOTAL')}K"
+
+def scroll_test(tag, downs=70):
+    """גלילה בשלט בין שורות הקטגוריות (פוסטרים אמיתיים) – כמו שתמיר עושה בסטרימר"""
+    pid0 = sh("pidof " + PKG).strip(); P(f"[{tag}] pid", pid0, mem())
+    deaths = 0
+    for i in range(downs):
+        key(20); time.sleep(0.45)
+        if i % 7 == 3: key(*([22] * 6)); time.sleep(0.4); key(*([21] * 6))
+        if i % 10 == 9:
+            pid = sh("pidof " + PKG).strip()
+            P(f"[{tag}] down {i + 1}: pid={pid or 'DEAD'} {mem() if pid else ''}")
+            if pid != pid0:
+                deaths += 1; P(f"[{tag}] !!! PROCESS DIED/RESTARTED at down {i + 1}"); shot(f"{tag}-died-{i + 1}")
+                break
+    for i in range(downs // 2):
+        key(19); time.sleep(0.3)
+    time.sleep(3); shot(f"{tag}-end")
+    pid = sh("pidof " + PKG).strip()
+    if pid != pid0: deaths += 1
+    l = adb("logcat", "-d", "-v", "time", timeout=60).decode("utf-8", "replace")
+    bad = [x for x in l.splitlines() if any(k in x for k in ("Fatal signal", "FATAL", "OutOfMemory", "lowmemorykiller", "lmkd",
+           f"Process {PKG}", "has died", "ANR in", "Out of memory", "GraphicBuffer", "Failed to allocate", "AndroidRuntime"))]
+    open(f"{OUT}/{tag}-logcat-full.txt", "w").write(l[-600000:])
+    for b in bad[:40]: P("   !", b[:300])
+    P(f"[{tag}] RESULT deaths={deaths} alive={bool(pid)} {mem() if pid else ''}")
+    return deaths
+
+if phase in ("all", "scroll"):
+    launch("seed.json")
+    time.sleep(30); enter("Tamir"); time.sleep(20)
+    adb("logcat", "-c")
+    tap_text("סרטים"); time.sleep(8); shot("scroll-movies")
+    d1 = scroll_test("movies-curated")
+    if sh("pidof " + PKG).strip() == "": launch("seed.json", clear=False); time.sleep(10); enter("Tamir"); time.sleep(10)
+    adb("logcat", "-c"); tap_text("סרטים"); time.sleep(5); tap_text("📂 קטגוריות הספק"); time.sleep(8); shot("scroll-provider")
+    d2 = scroll_test("movies-provider", 90)
+    if sh("pidof " + PKG).strip() == "": launch("seed.json", clear=False); time.sleep(10); enter("Tamir"); time.sleep(10)
+    adb("logcat", "-c"); tap_text("סדרות"); time.sleep(8)
+    d3 = scroll_test("series", 70)
+    P(f"SCROLL SUMMARY deaths: curated={d1} provider={d2} series={d3}")

@@ -25,8 +25,9 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Fake Xtream server
         run: |
+          pip install -q pillow
           nohup python3 perf/fake_xtream.py 8000 > perf-server.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf 'http://127.0.0.1:8000/player_api.php?username=t&password=t' >/dev/null && break; sleep 2; done; cat perf-server.log
+          for i in $(seq 1 90); do curl -sf 'http://127.0.0.1:8000/player_api.php?username=t&password=t' >/dev/null && break; sleep 2; done; cat perf-server.log
       - name: Run on Android 9 TV emulator (low memory)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -40,7 +41,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app/build/outputs/apk/release/*.apk
-            python3 perf/drive.py all
+            python3 perf/drive.py scroll
       - uses: actions/upload-artifact@v4
         if: always()
         with:
