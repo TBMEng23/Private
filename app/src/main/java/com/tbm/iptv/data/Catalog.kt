@@ -305,7 +305,14 @@ object Catalog {
             val plexHere = Plex.forProfile(prof.id)
             base = all.filter { e ->
                 val gk = "$k|${e.group}"
-                if (e.key in itemExc || gk in exc || isAdultItem(e)) return@filter false
+                if (e.key in itemExc || gk in exc) return@filter false
+                // סינון מהיר ברמת הקטגוריה (נשמר לכל קטגוריה) – לפני בדיקות השם לכל פריט, שהן היקרות
+                val chosen0 = e.key in ki || gk in inc
+                if (pick && !chosen0) return@filter false
+                if (!pick && !chosen0 && kind != Kind.LIVE && gk !in kg &&
+                    !(prof.auto && autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) }))
+                    return@filter false
+                if (isAdultItem(e)) return@filter false
                 // סיווג גיל ידוע (TMDB) מעל גיל הפרופיל – לא מציגים בכלל
                 KidsFilter.cachedAge(e.key)?.let { a -> if (a > prof.age) return@filter false }
                 if (KidsFilter.blocked(e.name, prof.age)) return@filter false

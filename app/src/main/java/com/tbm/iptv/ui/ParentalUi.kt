@@ -222,11 +222,9 @@ fun ProfilesScreen(onDone: () -> Unit, onManage: () -> Unit = {}) {
 /** מחשב את התוכן של הפרופיל החדש ברקע ורק אז עובר למסך הבית – בלי לתקוע את המסך */
 fun warmThen(onDone: () -> Unit, after: () -> Unit) {
     val c = com.tbm.iptv.data.Repo.content
-    if (c == null) { onDone(); after(); return }
-    com.tbm.iptv.data.Repo.scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-        runCatching { com.tbm.iptv.data.Catalog.warm(c) }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { after(); onDone() }
-    }
+    // נכנסים לפרופיל מיד; הרשימות שלו נבנות ברקע (בינתיים מוצג סמל טעינה, ואף פעם לא הרשימה של פרופיל אחר)
+    // (המסכים עצמם מבקשים את הרשימות – Catalog.get – וכך כל רשימה נבנית פעם אחת בלבד)
+    after(); onDone()
 }
 
 fun choose(p: Profile, onDone: () -> Unit) {
