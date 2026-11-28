@@ -35,20 +35,21 @@ def wait_text(label, secs):
     P("timeout waiting", label); return False
 def launch(seed, clear=True):
     # מסך כמו בסטרימר (Mi Box 3): 1920x1080, xhdpi
-    sh("wm size 1920x1080"); sh("wm density 320")
+    pass
     sh(f"am force-stop {PKG}")
     if clear: sh(f"pm clear {PKG}")
     sh(f"setprop debug.tbm.seed http://10.0.2.2:8000/{seed}"); sh("setprop debug.tbm.perf 1"); sh("setprop debug.tbm.perfms 80")
     adb("logcat", "-c")
     sh(f"monkey -p {PKG} -c android.intent.category.LEANBACK_LAUNCHER 1")
     time.sleep(3)
-def enter(profile):
+def enter(profile, seed="seed.json"):
     """עובר את מסכי הפתיחה: התחברות (אולי אחר כך) ובורר הפרופילים"""
     t0 = time.time()
     while time.time() - t0 < 240:
         tx = texts()
         if "סרטים" in tx and "מי צופה?" not in tx: P("home after", int(time.time() - t0), "s"); return True
         if "אולי אחר כך" in tx: tap_text("אולי אחר כך"); time.sleep(3); continue
+        if "כניסה עם Xtream Codes" in tx: P("seed missed – relaunch"); launch(seed); time.sleep(20); continue
         if "חשבון וסנכרון" in tx and "מי צופה?" not in tx: key(4); P("skip account"); time.sleep(3); continue
         if "מי צופה?" in tx: tap_text(profile); time.sleep(5); continue
         time.sleep(4)
@@ -114,7 +115,7 @@ if phase in ("all", "main"):
 
 if phase in ("all", "kids"):
     launch("seed_kids.json")
-    time.sleep(20); enter("ילדים")
+    time.sleep(20); enter("ילדים", "seed_kids.json")
     t0 = time.time()
     while time.time() - t0 < 120 and not any("Cars" in t or "Moana" in t or "Frozen" in t for t in texts()): time.sleep(3)
     P("KIDS content after", int(time.time() - t0), "s")
@@ -124,7 +125,7 @@ if phase in ("all", "kids"):
         tap_text(s_); time.sleep(4); shot(f"kids-sec-{s_}"); P(f"kids {s_}:", [t for t in texts() if len(t) > 1][:15])
     dumplog("kids")
     # פתיחה מחדש בפרופיל ילדים
-    launch("seed_kids.json", clear=False); time.sleep(5); enter("ילדים")
+    launch("seed_kids.json", clear=False); time.sleep(5); enter("ילדים", "seed_kids.json")
     t0 = time.time()
     while time.time() - t0 < 120 and not any("Cars" in t or "Moana" in t or "Frozen" in t for t in texts()): time.sleep(2)
     P("KIDS RESTART content after", int(time.time() - t0), "s")

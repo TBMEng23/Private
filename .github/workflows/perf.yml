@@ -33,6 +33,7 @@ jobs:
         with:
           api-level: 28
           target: android-tv
+          profile: tv_1080p
           arch: x86
           ram-size: 1536M
           heap-size: 192M
