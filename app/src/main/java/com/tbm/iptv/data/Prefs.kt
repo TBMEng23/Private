@@ -305,7 +305,16 @@ object Prefs {
     fun hiddenItems(): Set<String> = set("hidden_items")
     fun setItemHidden(key: String, on: Boolean) = toggle("hidden_items", key, on)
 
-    fun allowedCountries(kind: Kind): Set<String> = set("countries_${kind.name}")
+    /**
+     * מדינות/שפות שנטענות. בסטרימר חלש, כל עוד לא נבחר כלום – רק עברית ואנגלית (+ קטגוריות בלי מדינה):
+     * ספקים מגישים מאות אלפי פריטים בעשרות שפות, והם לא נכנסים לזיכרון של סטרימר. אפשר לשנות בהגדרות.
+     */
+    fun allowedCountries(kind: Kind): Set<String> {
+        val k = "countries_${kind.name}"
+        if (!sp.contains(k) && com.tbm.iptv.player.PlayerFactory.lowMem(com.tbm.iptv.App.instance))
+            return setOf("IL", "EN", "US", "GB", "CA", "AU", "IE", "NZ", Countries.OTHER)
+        return set(k)
+    }
     fun setAllowedCountries(kind: Kind, s: Set<String>) { putSet("countries_${kind.name}", s); Repo.reloadIfLean() }
 
     fun renames(): Map<String, String> {
