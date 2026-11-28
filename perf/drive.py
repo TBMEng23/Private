@@ -33,8 +33,9 @@ def wait_text(label, secs):
         if any(label in t for t in texts()): P("found", label, int(time.time() - t0), "s"); return True
         time.sleep(4)
     P("timeout waiting", label); return False
-def launch(seed):
-    sh(f"am force-stop {PKG}"); sh(f"pm clear {PKG}")
+def launch(seed, clear=True):
+    sh(f"am force-stop {PKG}")
+    if clear: sh(f"pm clear {PKG}")
     sh(f"setprop debug.tbm.seed http://10.0.2.2:8000/{seed}"); sh("setprop debug.tbm.perf 1"); sh("setprop debug.tbm.perfms 80")
     adb("logcat", "-c")
     sh(f"monkey -p {PKG} -c android.intent.category.LEANBACK_LAUNCHER 1")
@@ -98,11 +99,30 @@ if phase in ("all", "main"):
     dumplog("main-nav")
     P("alive:", PKG in sh("pidof " + PKG) or sh("pidof " + PKG).strip() != "")
 
+if phase in ("all", "main"):
+    # פתיחה מחדש (בלי למחוק נתונים) – אמור להיות מהיר: הכל מהזיכרון במכשיר
+    launch("seed.json", clear=False)
+    t0 = time.time(); enter("Tamir"); P("RESTART home after", int(time.time() - t0), "s")
+    # מעבר מהיר סרטים↔סדרות מיד אחרי הפתיחה (בזמן טעינה)
+    for r in range(5):
+        tap_text("סרטים"); time.sleep(0.4); tap_text("סדרות"); time.sleep(0.4)
+    time.sleep(6); shot("restart-rapid"); P("restart texts:", texts()[:25])
+    dumplog("restart"); P("alive after restart:", sh("pidof " + PKG).strip() != "")
+
 if phase in ("all", "kids"):
     launch("seed_kids.json")
     time.sleep(20); enter("ילדים")
+    t0 = time.time()
+    while time.time() - t0 < 120 and not any("Cars" in t or "Moana" in t or "Frozen" in t for t in texts()): time.sleep(3)
+    P("KIDS content after", int(time.time() - t0), "s")
     for i in range(8): time.sleep(15); shot(f"kids-{i}"); P(f"kids t={15*(i+1)}s:", [t for t in texts() if len(t) > 1][:25])
     # מעבר בין חלוניות בפרופיל ילדים
     for s_ in ["סרטים", "סדרות", "ערוצים", "בית", "סרטים", "בית"]:
         tap_text(s_); time.sleep(4); shot(f"kids-sec-{s_}"); P(f"kids {s_}:", [t for t in texts() if len(t) > 1][:15])
     dumplog("kids")
+    # פתיחה מחדש בפרופיל ילדים
+    launch("seed_kids.json", clear=False); time.sleep(5); enter("ילדים")
+    t0 = time.time()
+    while time.time() - t0 < 120 and not any("Cars" in t or "Moana" in t or "Frozen" in t for t in texts()): time.sleep(2)
+    P("KIDS RESTART content after", int(time.time() - t0), "s")
+    dumplog("kids-restart")
