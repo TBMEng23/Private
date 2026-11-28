@@ -14,7 +14,7 @@ object DiskCache {
 
     /** חתימה יציבה בין הפעלות לרשימה (לא תלויה בזהות האובייקט בזיכרון) */
     fun sigOf(list: List<Entry>): Long {
-        var h = list.size.toLong() * 1_000_003L + com.tbm.iptv.BuildConfigLite.VERSION.hashCode()
+        var h = list.size.toLong() * 1_000_003L + com.tbm.iptv.BuildConfigLite.RULES.hashCode()
         if (list.isEmpty()) return h
         val step = maxOf(1, list.size / 256)
         var i = 0

@@ -130,6 +130,21 @@ object Epg {
         }
     }
 
+    @Volatile private var retryPending = false
+    /** כשהצפייה תסתיים – מנסים שוב לעדכן את המדריך */
+    private fun retryAfterPlayback(p: Playlist, c: Content) {
+        if (retryPending) return
+        retryPending = true
+        Thread {
+            runCatching {
+                while (com.tbm.iptv.player.PlayerHolder.current() != null) Thread.sleep(15_000)
+                Thread.sleep(5_000)
+            }
+            retryPending = false
+            runCatching { load(p, c, false) }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
     private fun dbFile(p: Playlist) = Repo.cacheFile("epg_${p.id}.db")
 
     private fun loadLocked(p: Playlist, c: Content, force: Boolean) {
@@ -149,7 +164,15 @@ object Epg {
             }
             status = L("טוען מדריך שידורים…")
             if (force || !fresh) {
-                try { Http.download(url, f) } catch (e: Exception) { if (!f.exists()) throw e }
+                // הורדת מדריך (עשרות-מאות MB) לא בזמן צפייה: היא חונקת את הזרם, ויש ספקים שסופרים אותה כחיבור
+                val watching = { com.tbm.iptv.player.PlayerHolder.current() != null }
+                if (watching()) {
+                    if (!f.exists()) { status = L("המדריך יתעדכן אחרי הצפייה"); retryAfterPlayback(p, c); return }
+                } else try { Http.download(url, f, watching) } catch (e: Exception) {
+                    if (e is Http.Aborted) retryAfterPlayback(p, c)
+                    if (!f.exists()) { status = L("המדריך יתעדכן אחרי הצפייה"); return }
+                }
+                if (!fresh && watching()) retryAfterPlayback(p, c)
             }
             val t0 = System.currentTimeMillis()
             build(p, f, c)

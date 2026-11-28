@@ -67,6 +67,10 @@ class PlayerUi {
     var hasPrev by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
+    /** בטעינה (באפר) – מציגים סימן טעינה */
+    var buffering by mutableStateOf(false)
+    /** אם הטעינה מתארכת – שורת מידע קטנה: מה קורה (רשת / מפענח / ספק) */
+    var diag by mutableStateOf<String?>(null)
     var controlsVisible by mutableStateOf(true)
     var pip by mutableStateOf(false)
     var resize by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -136,6 +140,7 @@ class PlayerActivity : FragmentActivity() {
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            ui.buffering = state == Player.STATE_BUFFERING
             if (state == Player.STATE_READY) { retry = 0; limitRetry = 0; ui.error = null; ui.errorActions = false }
             if (state == Player.STATE_ENDED) onEnded()
             // נתקע בטעינה יותר מ-20 שניות (למשל אחרי מעבר Wi-Fi ⇄ סלולר) – טוען מחדש מאותו מקום
@@ -238,6 +243,7 @@ class PlayerActivity : FragmentActivity() {
 
         player = PlayerHolder.get(this)
         player.addListener(listener)
+        player.addAnalyticsListener(loadCounter)
         PlayerHolder.miniActive = false
 
         watchNetwork()
@@ -340,6 +346,7 @@ class PlayerActivity : FragmentActivity() {
         compatTried = false
         val wantCompat = Prefs.bool("audio_compat", false) || item.key in compatItems
         if (PlayerHolder.compat != wantCompat) { swapPlayer(wantCompat); compatTried = wantCompat }
+        loadedBytes = 0L; ui.diag = null
         player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title), start)
         player.prepare()
         player.play()
@@ -393,9 +400,9 @@ class PlayerActivity : FragmentActivity() {
     private val compatItems = HashSet<String>()
 
     private fun swapPlayer(compat: Boolean) {
-        player.removeListener(listener)
+        player.removeListener(listener); runCatching { player.removeAnalyticsListener(loadCounter) }
         player = PlayerHolder.recreate(this, compat)
-        player.addListener(listener)
+        player.addListener(listener); player.addAnalyticsListener(loadCounter)
         if (!ui.casting) playerView?.player = player
     }
 
@@ -418,13 +425,37 @@ class PlayerActivity : FragmentActivity() {
         return true
     }
 
+    /** שורת מצב קצרה לטעינה ארוכה: כמה נטען, מה סוג הקובץ, ומה הנגן מחכה לו */
+    private fun diagLine(): String {
+        val st = when (player.playbackState) { Player.STATE_BUFFERING -> L("טוען"); Player.STATE_READY -> L("מוכן"); Player.STATE_IDLE -> L("ממתין"); else -> L("הסתיים") }
+        val ahead = ((player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 100) / 10.0
+        val v = player.videoFormat?.let { "${it.sampleMimeType?.substringAfter('/') ?: "?"} ${it.width}x${it.height}" } ?: "-"
+        val a = player.audioFormat?.let { "${it.sampleMimeType?.substringAfter('/') ?: "?"} ${it.channelCount}ch" } ?: "-"
+        val mb = "%.1f".format(loadedBytes / 1_048_576.0)
+        return L("{0} · בבאפר {1} שנ' · הורדו {2}MB · וידאו {3} · שמע {4}", st, ahead, mb, v, a) +
+            (if (PlayerHolder.compat) " · " + L("מצב תאימות") else "") + (ui.error?.let { " · $it" } ?: "")
+    }
+
+    @Volatile private var loadedBytes = 0L
+    private val loadCounter = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+        override fun onLoadCompleted(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+            l: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData) { loadedBytes += l.bytesLoaded }
+        override fun onLoadCanceled(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+            l: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData) { loadedBytes += l.bytesLoaded }
+    }
+
     /** שומר על ההתחלה: אם המיקום לא זז 10 שניות בזמן שיש כבר נתונים בבאפר – הבעיה במפענח/שמע ולא ברשת */
     private fun watchStart() {
         startWatch?.cancel()
         startWatch = lifecycleScope.launch {
             var last = -1L; var still = 0
+            val t0 = System.currentTimeMillis()
+            ui.diag = null
             repeat(25) {
                 delay(2000)
+                // עדיין לא התחיל אחרי 10 שניות – מציגים מה קורה (במקום מסך שחור בלי הסבר)
+                if (System.currentTimeMillis() - t0 >= 10_000 && player.currentPosition < 1500 + (if (lastGoodPos > 0) lastGoodPos else 0)) ui.diag = diagLine()
+                else if (player.isPlaying) ui.diag = null
                 if (!player.playWhenReady || ui.casting) { still = 0; return@repeat }
                 val p = player.currentPosition
                 val ahead = player.bufferedPosition - p
@@ -1341,7 +1372,7 @@ class PlayerActivity : FragmentActivity() {
         runCatching { cell.backToDefault(notify = false) }
         runCatching { unregisterReceiver(pipReceiver) }
         saveProgress()
-        player.removeListener(listener)
+        player.removeListener(listener); runCatching { player.removeAnalyticsListener(loadCounter) }
         playerView?.player = null
         castPlayer?.setSessionAvailabilityListener(null)
         castPlayer?.release()

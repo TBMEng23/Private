@@ -81,7 +81,11 @@ object CrashLog {
     fun clear() { file?.delete() }
 }
 
-object BuildConfigLite { const val VERSION = "5.1.4" }
+object BuildConfigLite {
+    const val VERSION = "5.1.4"
+    /** גרסת כללי הסינון/זיהוי – מוחלפת רק כשהכללים משתנים, ולא בכל עדכון (אחרת כל עדכון גורם לבנייה מחדש איטית של הכל בסטרימר) */
+    const val RULES = "r1"
+}
 
 /** הגרסה האמיתית מתוך ה-APK (versionName + versionCode) */
 fun appVersion(ctx: android.content.Context): String = runCatching {

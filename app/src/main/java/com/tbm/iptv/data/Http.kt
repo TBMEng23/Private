@@ -54,16 +54,26 @@ object Http {
             r.body?.bytes() ?: ByteArray(0)
         }
 
-    fun download(url: String, target: File) {
+    /** abortIf – נבדק תוך כדי הורדה; אם מחזיר true ההורדה נעצרת (למשל: התחיל ניגון – הצפייה קודמת להורדות רקע) */
+    fun download(url: String, target: File, abortIf: (() -> Boolean)? = null) {
         val tmp = File(target.parentFile, target.name + ".tmp")
         client.newCall(req(url, emptyMap()).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("תגובה ריקה")
-            body.byteStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+            body.byteStream().use { input -> tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024); var n = 0L
+                while (true) {
+                    val k = input.read(buf); if (k < 0) break
+                    out.write(buf, 0, k); n += k
+                    if (abortIf != null && n % (1 shl 20) < k && abortIf()) { tmp.delete(); throw Aborted() }
+                }
+            } }
         }
         if (target.exists()) target.delete()
         tmp.renameTo(target)
     }
+
+    class Aborted : IOException("aborted")
 
     fun post(
         url: String,

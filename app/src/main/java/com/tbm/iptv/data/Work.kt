@@ -32,7 +32,7 @@ class Memo(private val name: String) {
     @Volatile private var loaded = false
     @Volatile private var dirty = 0
     // הגרסה בשם הקובץ: אם בעדכון שונו כללי הזיהוי – ההחלטות נבנות מחדש
-    private val file get() = File(com.tbm.iptv.App.instance.filesDir, "memo_${name}_${com.tbm.iptv.BuildConfigLite.VERSION}.bin")
+    private val file get() = File(com.tbm.iptv.App.instance.filesDir, "memo_${name}_${com.tbm.iptv.BuildConfigLite.RULES}.bin")
 
     private fun load() {
         if (loaded) return
@@ -90,7 +90,7 @@ class Memo(private val name: String) {
         fun start() {
             Repo.scope.launch(Work.one) {
                 runCatching {
-                    com.tbm.iptv.App.instance.filesDir.listFiles()?.filter { it.name.startsWith("memo_") && !it.name.contains("_${com.tbm.iptv.BuildConfigLite.VERSION}.") }?.forEach { it.delete() }
+                    com.tbm.iptv.App.instance.filesDir.listFiles()?.filter { it.name.startsWith("memo_") && !it.name.contains("_${com.tbm.iptv.BuildConfigLite.RULES}.") }?.forEach { it.delete() }
                 }
                 all.forEach { it.warm() }
                 while (true) { kotlinx.coroutines.delay(90_000); flushAll() }

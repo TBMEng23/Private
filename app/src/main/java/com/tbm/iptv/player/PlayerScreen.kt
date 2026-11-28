@@ -206,6 +206,15 @@ fun PlayerScreen(a: PlayerActivity) {
                 CircularProgressIndicator(Modifier.size(44.dp), color = Color.White, strokeWidth = 3.dp)
                 Icon(Icons.Filled.Refresh, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
+        } else if (ui.buffering && !ui.errorActions && !ui.controlsVisible) {
+            // טעינה רגילה – סימן טעינה (לא מסך שחור ריק)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(52.dp), color = Color.White, strokeWidth = 3.dp)
+        }
+        // טעינה ארוכה בהתחלה – שורת מידע קטנה בתחתית (מה הנגן מחכה לו)
+        ui.diag?.let {
+            Text(it, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp, start = 24.dp, end = 24.dp)
+                    .background(Color(0xAA000000), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
         }
         if (ui.errorActions) ui.error?.let {
             Column(
