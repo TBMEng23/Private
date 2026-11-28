@@ -1005,7 +1005,7 @@ private fun SubtitleDialog(a: PlayerActivity) {
                         TextButton(onClick = { a.shiftSubtitle(500) }) { Text("+0.5") }
                         Spacer(Modifier.weight(1f))
                         if (!ui.isLive) com.tbm.iptv.ui.TvTextButton(onClick = { a.startAutoSync(true) }, enabled = ui.syncStatus == null) {
-                            Text(if (ui.syncStatus == null) L("🎯 לפי הקול") else L("🎧 מקשיב…"), fontSize = 12.sp)
+                            Text(ui.syncStatus ?: L("🎯 לפי הקול"), fontSize = 12.sp)
                         }
                     }
                 }

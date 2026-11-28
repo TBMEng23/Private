@@ -936,7 +936,15 @@ class PlayerActivity : FragmentActivity() {
             var waited = 0
             while (AudioTap.collectedMs < target) {
                 delay(1000); waited++
-                if (AudioTap.noPcm) { ui.syncStatus = null; if (manual) toast(L("לא ניתן לדגום את הקול במכשיר הזה (השמע עובר ישירות למגבר)")); return@launch }
+                // התקדמות גלויה – כדי שיהיה ברור שהקול באמת נקלט
+                ui.syncStatus = L("🎧 מקשיב… {0}/{1} שנ'", AudioTap.collectedMs / 1000, target / 1000)
+                // 10 שניות של ניגון בלי שום קול שנקלט = הקול לא עובר דרך האפליקציה (למשל ישירות למגבר)
+                val noAudio = waited >= 10 && AudioTap.collectedMs == 0L && player.isPlaying
+                if (AudioTap.noPcm || noAudio) {
+                    AudioTap.stop(); ui.syncStatus = null
+                    if (manual) toast(L("לא מתקבל קול לניתוח – כנראה הקול עובר ישירות למגבר/מקרן קול. אפשר לכוון ידנית ב-±0.5"))
+                    return@launch
+                }
                 if (AudioTap.aborted) {
                     if (AudioTap.collectedMs >= 45_000) break
                     ui.syncStatus = null; if (manual) toast(L("הסנכרון הופסק בגלל קפיצה בסרט – נסה שוב")); return@launch

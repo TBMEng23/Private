@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "לא מתקבל קול לניתוח – כנראה הקול עובר ישירות למגבר/מקרן קול. אפשר לכוון ידנית ב-±0.5" to "No audio received for analysis – audio probably goes straight to the amplifier/soundbar. You can adjust manually with ±0.5",
+        "🎧 מקשיב… {0}/{1} שנ'" to "🎧 Listening… {0}/{1}s",
         "סנכרון אוטומטי לפי הקול לכל כתובית" to "Auto audio sync for every subtitle",
         "חיפוש ידני ומקורות" to "Manual search & sources",
         "בחר כתובית ({0}):" to "Choose subtitle ({0}):",
