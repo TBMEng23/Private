@@ -1473,6 +1473,13 @@ internal val bgCache = object : java.util.LinkedHashMap<String, Pair<List<Any?>,
 internal fun sameInputs(a: List<Any?>, b: List<Any?>) = a.size == b.size && a.indices.all { i ->
     val x = a[i]; val y = b[i]; x === y || (x !is List<*> && x == y) }
 @Suppress("UNCHECKED_CAST")
+/** חישובי רקע של המסכים – לכל היותר שניים במקביל (בסטרימר חלש יותר מזה מעמיס עד קריסה) */
+internal val uiWork = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2)
+
+/** חתימה לשמירה במכשיר: תוכן הרשימה + הגדרות נוספות שמשפיעות על התוצאה */
+internal fun diskSig(src: List<Entry>, vararg extra: Any?): Long =
+    com.tbm.iptv.data.DiskCache.sigOf(src) * 31 + extra.joinToString("|").hashCode()
+
 /** פינוי זיכרון כשהמערכת מבקשת (בסטרימר עם מעט זיכרון זה מונע עצירות ארוכות של איסוף זבל) */
 fun clearUiCaches() {
     synchronized(bgCache) { bgCache.clear() }
@@ -1488,7 +1495,7 @@ internal fun <T> bgState(key: String, vararg inputs: Any?, empty: T, compute: ()
     return androidx.compose.runtime.produceState(hit ?: empty, *inputs) {
         val cached = bgPeek<T>(key, *inputs)
         if (cached != null) { value = cached; return@produceState }
-        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { compute() }
+        val r = kotlinx.coroutines.withContext(uiWork) { compute() }
         bgPut(key, r, *inputs)
         value = r
     }
@@ -1507,7 +1514,13 @@ private fun RowsView(
     val favItems by bgState("fav:$k", items, favs, empty = emptyList<Entry>()) { items.filter { it.key in favs } }
     // תוכן "מומלץ": רק בשפות שהמשתמש מבין (בלי ערבית וכו')
     // מחושב ברקע (regex על אלפי פריטים) – אחרת המסך קופא במכשירים חלשים
-    val pref0 by bgState("pref:$k", items, empty = emptyList<Entry>()) { preferredOf(items) }
+    val profK = Prefs.profileId
+    val pc0 = remember { Prefs.str("pref_countries") }
+    val pref0 by bgState("pref:$k", items, empty = emptyList<Entry>()) {
+        val sig = diskSig(items, pc0)
+        com.tbm.iptv.data.DiskCache.loadEntries("pref_${k}_$profK", sig, items)
+            ?: preferredOf(items).also { com.tbm.iptv.data.DiskCache.saveEntries("pref_${k}_$profK", sig, it) }
+    }
     // ערך רגיל (לא State) – מותר לקרוא אותו בחוט רקע
     val pref: List<Entry> = pref0
     var curated by remember(kind) { mutableStateOf(kind != Kind.LIVE && Prefs.str("rows_src_${kind.name}", "curated") == "curated") }
@@ -1520,13 +1533,22 @@ private fun RowsView(
         if (kind == Kind.LIVE || pref.isEmpty()) return@LaunchedEffect
         if (bgPeek<List<Entry>>("top:$k", pref) != null && bgPeek<Any>("genres:$k", pref) != null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            top = runCatching { if (kind == Kind.MOVIE) Trending.movies(pref) else Trending.series(pref) }.getOrDefault(emptyList())
+            // נשמר במכשיר: Top 10 מתחדש פעם ביום, שורות הז'אנרים פעם בשבוע (או כשהתוכן משתנה)
+            val day = System.currentTimeMillis() / 86_400_000L
+            val sigTop = diskSig(pref, day, Prefs.tmdbKey.isNotBlank(), com.tbm.iptv.I18n.isEn)
+            val sigGen = diskSig(pref, day / 7, Prefs.tmdbKey.isNotBlank(), com.tbm.iptv.I18n.isEn)
+            val dTop = com.tbm.iptv.data.DiskCache.loadEntries("top_${k}_$profK", sigTop, pref)
+            val dGen = com.tbm.iptv.data.DiskCache.loadRows("genres_${k}_$profK", sigGen, pref)
+            top = dTop ?: runCatching { if (kind == Kind.MOVIE) Trending.movies(pref) else Trending.series(pref) }.getOrDefault(emptyList())
+                .also { if (it.isNotEmpty()) com.tbm.iptv.data.DiskCache.saveEntries("top_${k}_$profK", sigTop, it) }
             bgPut("top:$k", top, pref)
+            if (dGen != null) { genreRows = dGen; bgPut("genres:$k", dGen, pref); return@withContext }
             val rows = ArrayList<Pair<String, List<Entry>>>()
             for (g in Trending.genres) {
                 val l = runCatching { Trending.byGenre(g, kind == Kind.SERIES, pref) }.getOrDefault(emptyList())
                 if (l.size >= 4) { rows += L(g.he) to l; genreRows = rows.toList() }
             }
+            if (rows.isNotEmpty()) com.tbm.iptv.data.DiskCache.saveRows("genres_${k}_$profK", sigGen, rows)
             bgPut("genres:$k", rows.toList(), pref)
         }
     }
@@ -1534,11 +1556,11 @@ private fun RowsView(
         pref.filter { it.addedAt() > 0 }.sortedByDescending { it.addedAt() }.asSequence().filter { kind != Kind.MOVIE || it.isFreshTitle() }.take(40).toList() }
     // שורה לכל פלטפורמה (Netflix, Prime, Disney+…) לפי מה שהספק מסמן
     val platformRows by bgState("platforms:$k", pref, empty = emptyList<Pair<String, List<Entry>>>()) {
-        if (kind == Kind.LIVE) emptyList() else {
+        if (kind == Kind.LIVE) emptyList() else com.tbm.iptv.data.DiskCache.loadRows("plat_${k}_$profK", diskSig(pref), pref) ?: run {
             val g = pref.groupBy { com.tbm.iptv.data.Platforms.detect(it) }
             com.tbm.iptv.data.Platforms.all.mapNotNull { p ->
                 g[p]?.takeIf { it.size >= 6 }?.let { l -> L("ב-{0}", p.name) to l.sortedByDescending { it.addedAt() }.take(40) }
-            }
+            }.also { com.tbm.iptv.data.DiskCache.saveRows("plat_${k}_$profK", diskSig(pref), it) }
         }
     }
     val topRated by bgState("toprated:$k", pref, empty = emptyList<Entry>()) { pref.filter { it.rating() >= 7.5f }.sortedByDescending { it.rating() }.take(40) }
@@ -1814,8 +1836,13 @@ private fun KidsHome(content: Content, ver: Int, nav: (Screen) -> Unit) {
     val serAll = remember(content, ver, Catalog.ready.intValue) { Catalog.get(Kind.SERIES, content.series).items }
     val live by bgState("k-live", liveAll, empty = emptyList<Channel>()) { liveAll.filterIsInstance<Channel>() }
     // דיבוב עברי קודם
-    val movies by bgState("k-mov", movAll, empty = emptyList<Entry>()) { movAll.sortedByDescending { com.tbm.iptv.data.Sources.hebDub(it) } }
-    val series by bgState("k-ser", serAll, empty = emptyList<Entry>()) { serAll.sortedByDescending { com.tbm.iptv.data.Sources.hebDub(it) } }
+    val pidK = prof.id
+    val movies by bgState("k-mov", movAll, empty = emptyList<Entry>()) {
+        com.tbm.iptv.data.DiskCache.loadEntries("kmov_$pidK", diskSig(movAll), movAll)
+            ?: movAll.sortedByDescending { com.tbm.iptv.data.Sources.hebDub(it) }.also { com.tbm.iptv.data.DiskCache.saveEntries("kmov_$pidK", diskSig(movAll), it) } }
+    val series by bgState("k-ser", serAll, empty = emptyList<Entry>()) {
+        com.tbm.iptv.data.DiskCache.loadEntries("kser_$pidK", diskSig(serAll), serAll)
+            ?: serAll.sortedByDescending { com.tbm.iptv.data.Sources.hebDub(it) }.also { com.tbm.iptv.data.DiskCache.saveEntries("kser_$pidK", diskSig(serAll), it) } }
     val favs = remember(ver) { Prefs.favs() }
     val kids = remember(ver) { Prefs.kidsNames() }
     val child = remember(ver) { Prefs.kidChild.takeIf { it in kids } }
@@ -1827,11 +1854,12 @@ private fun KidsHome(content: Content, ver: Int, nav: (Screen) -> Unit) {
     LaunchedEffect(movies, series) { com.tbm.iptv.data.KidsFilter.scanAges(movies.take(80) + series.take(80), prof.age) }
     // שורות לפי דמויות ונושאים
     val themeRaw by bgState("k-themes", kMov, kSer, empty = emptyList<Pair<String, List<Entry>>>()) {
-        com.tbm.iptv.data.KidsThemes.all.mapNotNull { (title, rx) ->
+        val both = kMov + kSer
+        com.tbm.iptv.data.DiskCache.loadRows("kthemes_$pidK", diskSig(both), both) ?: com.tbm.iptv.data.KidsThemes.all.mapNotNull { (title, rx) ->
             val l = (kMov + kSer).filter { e -> rx.containsMatchIn(e.name) || ((e as? SeriesItem)?.plot?.let { rx.containsMatchIn(it) } == true) }
                 .take(30)
             if (l.size >= 3) title to l else null
-        }
+        }.also { com.tbm.iptv.data.DiskCache.saveRows("kthemes_$pidK", diskSig(both), it) }
     }
     // התרגום על המסך הראשי (לא מחוט רקע)
     val themeRows = remember(themeRaw) { themeRaw.map { L(it.first) to it.second } }

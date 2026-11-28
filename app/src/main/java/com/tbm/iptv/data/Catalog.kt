@@ -246,10 +246,23 @@ object Catalog {
     fun build(kind: Kind, all: List<Entry>): View {
         val k = keyOf(kind, all)
         synchronized(cache) { cache[k] }?.let { return it }
+        // זיכרון קבוע במכשיר: אם התוכן וההגדרות לא השתנו מאז הפעם הקודמת – לא מסננים מחדש את כל הקטלוג
+        val dsig = DiskCache.sigOf(all) * 31 + "${Prefs.catalogSig()}|${KidsFilter.agesVer}|${Parental.unlocked}|${Prefs.profileId}".hashCode()
+        val dname = "cat_${kind.name}_${Prefs.profileId}_${Parental.unlocked}"
+        DiskCache.loadView(dname, dsig, all)?.let { (items, groups, locked) ->
+            val v = View(items, groups, locked)
+            synchronized(cache) { cache[k] = v }
+            return v
+        }
         val v = buildRaw(kind, all)
         synchronized(cache) { cache[k] = v }
+        // פריטים שהועברו לקטגוריית 18+ הם עותקים – לא שומרים (נדיר, מחושב רגיל)
+        if (v.items.none { it.group == ADULT_GROUP }) DiskCache.saveView(dname, dsig, v.items, v.groups, v.lockedGroups)
         return v
     }
+
+    /** חישובי רשימות – אחד בכל פעם (בסטרימר חלש כמה במקביל מפילים את האפליקציה) */
+    private val buildDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
 
     /** מתעדכן כשחישוב ברקע הסתיים – המסכים מאזינים לו */
     val ready = androidx.compose.runtime.mutableIntStateOf(0)
@@ -270,7 +283,7 @@ object Catalog {
         val lk = "${kind.name}|${Prefs.profileId}|${Parental.unlocked}"
         synchronized(cache) { cache[k] }?.let { v -> synchronized(lastByKind) { lastByKind[lk] = v }; return v }
         if (synchronized(pending) { pending.add(k) }) {
-            Repo.scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            Repo.scope.launch(buildDispatcher) {
                 runCatching { build(kind, all) }.onFailure { e -> com.tbm.iptv.CrashLog.saveIfNone(e, "catalog-${kind.name}") }
                 synchronized(pending) { pending.remove(k) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ready.intValue = ready.intValue + 1 }
