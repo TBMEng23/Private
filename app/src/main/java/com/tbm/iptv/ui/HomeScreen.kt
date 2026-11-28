@@ -1474,7 +1474,7 @@ internal fun sameInputs(a: List<Any?>, b: List<Any?>) = a.size == b.size && a.in
     val x = a[i]; val y = b[i]; x === y || (x !is List<*> && x == y) }
 @Suppress("UNCHECKED_CAST")
 /** חישובי רקע של המסכים – לכל היותר שניים במקביל (בסטרימר חלש יותר מזה מעמיס עד קריסה) */
-internal val uiWork = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2)
+internal val uiWork = com.tbm.iptv.data.Work.ui
 
 /** חתימה לשמירה במכשיר: תוכן הרשימה + הגדרות נוספות שמשפיעות על התוצאה */
 internal fun diskSig(src: List<Entry>, vararg extra: Any?): Long =
@@ -1628,7 +1628,7 @@ internal fun preferredOf(items: List<Entry>): List<Entry> {
     val groupOk = HashMap<String, Boolean>()
     return items.filter { e ->
         groupOk.getOrPut(e.group) { !arabicRx.containsMatchIn(e.group) && !Catalog.isAdult(e.group) && Countries.of(e.group) in okSet } &&
-            !arabicRx.containsMatchIn(e.name) && !Catalog.isAdultName(e.name)
+            com.tbm.iptv.data.Memo.preferred.bool(e.name) { !arabicRx.containsMatchIn(e.name) && !Catalog.isAdultName(e.name) }
     }
 }
 

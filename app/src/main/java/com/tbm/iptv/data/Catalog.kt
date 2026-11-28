@@ -46,7 +46,7 @@ object KidsFilter {
     fun matches(s: String, age: Int): Boolean =
         kidsRx.containsMatchIn(s) || (age >= 10 && familyRx.containsMatchIn(s)) || (age >= 13 && teenRx.containsMatchIn(s))
 
-    fun blocked(s: String, age: Int): Boolean = age < 16 && hardRx.containsMatchIn(s)
+    fun blocked(s: String, age: Int): Boolean = age < 16 && Memo.kidsBlocked.bool(s) { hardRx.containsMatchIn(s) }
 
     /** נושאים נוספים לפרופיל ילדים */
     val topicRx = linkedMapOf(
@@ -196,11 +196,8 @@ object Catalog {
     fun isAdult(group: String): Boolean = adultGroupCache.getOrPut(group) { adultRx.containsMatchIn(group) }
     /** פריט שהשם שלו מעיד על תוכן למבוגרים (גם בתוך קטגוריה רגילה) */
     fun isAdultItem(e: Entry) = isAdult(e.group) || isAdultName(e.name)
-    private val adultNameCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    fun isAdultName(name: String): Boolean = adultNameCache[name] ?: (adultNameRx.containsMatchIn(name) || xxxTagRx.containsMatchIn(name)).also {
-        if (adultNameCache.size > 60_000) adultNameCache.clear()
-        adultNameCache[name] = it
-    }
+    /** נשמר במכשיר לכל שם – בפעם הבאה בלי regex (רק שמות חדשים נבדקים) */
+    fun isAdultName(name: String): Boolean = Memo.adultName.bool(name) { adultNameRx.containsMatchIn(name) || xxxTagRx.containsMatchIn(name) }
     /** תוכן למבוגרים מוסתר? ("נעול" בלי קוד הורים = מוסתר, כדי שלא יוצג בטעות) */
     fun adultHidden() = Prefs.adultMode == "hide" || (Prefs.adultMode == "lock" && !Parental.hasPin())
 
@@ -262,7 +259,7 @@ object Catalog {
     }
 
     /** חישובי רשימות – אחד בכל פעם (בסטרימר חלש כמה במקביל מפילים את האפליקציה) */
-    private val buildDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+    private val buildDispatcher = Work.one
 
     /** מתעדכן כשחישוב ברקע הסתיים – המסכים מאזינים לו */
     val ready = androidx.compose.runtime.mutableIntStateOf(0)
@@ -285,6 +282,7 @@ object Catalog {
         if (synchronized(pending) { pending.add(k) }) {
             Repo.scope.launch(buildDispatcher) {
                 runCatching { build(kind, all) }.onFailure { e -> com.tbm.iptv.CrashLog.saveIfNone(e, "catalog-${kind.name}") }
+                Memo.flushAll()
                 synchronized(pending) { pending.remove(k) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ready.intValue = ready.intValue + 1 }
             }

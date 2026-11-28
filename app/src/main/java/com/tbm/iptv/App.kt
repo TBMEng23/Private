@@ -13,6 +13,7 @@ class App : Application() {
         Perf.seedIfRequested()
         Perf.startMonitor()
         I18n.init()
+        runCatching { com.tbm.iptv.data.Memo.start() }
         runCatching { com.tbm.iptv.data.Cloud.init() }
         if (!Perf.testMode) runCatching { com.tbm.iptv.data.Devices.register(this) }
         warmStateHolders()
@@ -37,6 +38,7 @@ class App : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // המערכת מבקשת לפנות זיכרון – זורקים מטמונים של המסכים (יחושבו מחדש ברקע כשצריך)
+        runCatching { com.tbm.iptv.data.Memo.flushAll() }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { com.tbm.iptv.ui.clearUiCaches() }
             runCatching { com.tbm.iptv.data.Catalog.trim() }
