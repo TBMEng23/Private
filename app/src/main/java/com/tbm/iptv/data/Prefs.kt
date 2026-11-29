@@ -574,7 +574,8 @@ object Prefs {
         set(v) = setBool("inapp_pip", v)
 
     var systemPip: Boolean
-        get() = bool("system_pip", true)
+        // בסטרימר כבוי כברירת מחדל: לחיצה על "בית" בשלט צריכה לצאת, לא להקטין לחלון (חלון קטן מתאים למגע בטלפון)
+        get() = bool("system_pip", !Device.isTv)
         set(v) = setBool("system_pip", v)
 
     var osdTimeout: Int
