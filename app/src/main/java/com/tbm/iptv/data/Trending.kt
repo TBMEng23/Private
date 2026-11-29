@@ -44,25 +44,33 @@ object Trending {
         cacheDay = day
     }
 
-    private fun match(titles: List<Pair<String, Int?>>, items: List<Entry>, tv: Boolean = false): List<Entry> {
+    /** hash של השם המנורמל – מחושב פעם אחת לכל פריט ונשמר במכשיר (הניתוח של שם הוא הכבד; בסטרימר עם 100 אלף סרטים זה היה ~20 שנ' בכל לחיצה) */
+    private fun normHash(e: Entry): Int = Memo.normTitle.get(e.key + "\u0001" + e.name) { Epg.norm(e.name).hashCode() }
+
+    /** מחשב מראש ברקע (בעדיפות נמוכה) – כך שלחיצה על ז'אנר מיידית */
+    fun warm(items: List<Entry>) { for (e in items) normHash(e) }
+
+    private fun match(titles: List<Pair<String, Int?>>, items: List<Entry>, tv: Boolean = false, limit: Int = 40): List<Entry> {
         if (titles.isEmpty()) return emptyList()
-        val index = HashMap<String, MutableList<Entry>>()
-        items.forEach { e ->
-            val k = Epg.norm(e.name)
-            if (k.isNotEmpty()) index.getOrPut(k) { ArrayList() } += e
-        }
-        val out = LinkedHashMap<String, Entry>()
         val adult = !Prefs.isKids
-        for ((t, year) in titles) {
-            if (adult && Epg.norm(t) in kidsTitles) continue
-            val cands = index[Epg.norm(t)] ?: continue
-            // סדרות: השנה אצל הספק היא לרוב של העונה האחרונה – לא בודקים שנה. סרטים: סטייה של שנה מותרת
-            val best = (if (tv) cands.firstOrNull() else cands.firstOrNull { val y = TitleParser.parse(it.name).year; year == null || y == null || kotlin.math.abs(y - year) <= 1 })
-                ?: continue
-            out.putIfAbsent(Epg.norm(t), best)
-            if (out.size >= 40) break
+        // אינדקס קטן מהכותרים של TMDB (מאות), במקום אינדקס של כל הקטלוג
+        val want = HashMap<Int, Int>()   // hash → מיקום ברשימת TMDB (הפופולרי קודם)
+        val years = HashMap<Int, Int?>()
+        titles.forEachIndexed { i, (t, y) ->
+            val n = Epg.norm(t)
+            if (n.isEmpty() || (adult && n in kidsTitles)) return@forEachIndexed
+            val h = n.hashCode()
+            if (h !in want) { want[h] = i; years[h] = y }
         }
-        return out.values.toList()
+        val found = HashMap<Int, Entry>()
+        for (e in items) {
+            val h = normHash(e)
+            if (h !in want || h in found) continue
+            // סדרות: השנה אצל הספק היא לרוב של העונה האחרונה – לא בודקים שנה. סרטים: סטייה של שנה מותרת
+            if (!tv) { val year = years[h]; val y = TitleParser.parse(e.name).year; if (year != null && y != null && kotlin.math.abs(y - year) > 1) continue }
+            found[h] = e
+        }
+        return found.entries.sortedBy { want[it.key] ?: Int.MAX_VALUE }.take(limit).map { it.value }
     }
 
     // ---------------------------------------------------------------- ז'אנרים (Netflix-style)
@@ -111,7 +119,7 @@ object Trending {
             val ck = "${if (tv) "tv" else "movie"}|$id|${System.currentTimeMillis() / 86_400_000L}"
             val titles = synchronized(discoverCache) { discoverCache[ck] } ?: runCatching { fetchDiscover(if (tv) "tv" else "movie", id, key) }
                 .getOrDefault(emptyList()).also { synchronized(discoverCache) { discoverCache[ck] = it } }
-            match(titles, items, tv).forEach { out[it.key] = it }
+            match(titles, items, tv, limit).forEach { out[it.key] = it }
         }
         if (out.size < 30 || limit > 40) items.asSequence().filter { g.rx.containsMatchIn(it.group) }.take(maxOf(60, limit)).forEach { out.putIfAbsent(it.key, it) }
         return out.values.take(limit)

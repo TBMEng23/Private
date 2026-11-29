@@ -115,7 +115,9 @@ class Memo(private val name: String) {
         val platform = Memo("platform")
         val kidsBlocked = Memo("kids_blocked")
         val hebDub = Memo("heb_dub")
-        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub)
+        /** שם מנורמל (בלי שנה/איכות/סימנים) של כל פריט, כ-hash – להתאמה מהירה לרשימות TMDB (ז'אנרים, פופולרי) */
+        val normTitle = Memo("norm_title")
+        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub, normTitle)
         fun flushAll() { all.forEach { it.flush() } }
         fun total() = all.sumOf { it.count() }
         /** טעינה מראש ברקע בפתיחת האפליקציה + שמירה תקופתית; ניקוי קבצים של גרסאות קודמות */

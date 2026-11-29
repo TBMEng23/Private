@@ -536,6 +536,10 @@ private fun BrowseSection(kind: Kind, all: List<Entry>, ver: Int, nav: (Screen) 
             }
         }
     }
+    // הכנה ברקע (עדיפות נמוכה, פעם אחת – נשמר במכשיר): כך לחיצה על ז'אנר (אקשן, קומדיה…) מיידית
+    LaunchedEffect(filtered) {
+        if (kind != Kind.LIVE && filtered.isNotEmpty()) { val f = filtered; withContext(com.tbm.iptv.data.Work.one) { runCatching { Trending.warm(f) } } }
+    }
     var mode by remember(kind, ver) { mutableStateOf(Prefs.str("view_${kind.name}", if (kind == Kind.LIVE) "grid" else "rows")) }
     var drill by rememberSaveable(kind) { mutableStateOf(false) }
     var modeMenu by remember { mutableStateOf(false) }
