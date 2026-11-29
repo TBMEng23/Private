@@ -1027,10 +1027,11 @@ class PlayerActivity : FragmentActivity() {
     }
 
     /** האם הכתובית מתאימה לאורך הסרט (כתובית של גרסה אחרת לרוב ארוכה/קצרה בהרבה) */
-    private fun fitsDuration(sf: com.tbm.iptv.subs.SubtitleFile): Boolean {
+    private suspend fun fitsDuration(sf: com.tbm.iptv.subs.SubtitleFile): Boolean {
         val dur = player.duration
         if (dur <= 20 * 60_000L || ui.isLive) return true
-        val last = AutoSync.cues(sf.text).lastOrNull()?.second ?: return true
+        // ניתוח הכתובית ברקע – לא לתקוע את המסך
+        val last = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AutoSync.cues(sf.text).lastOrNull()?.second } ?: return true
         return last <= dur + 120_000 && last >= dur * 0.55
     }
 
@@ -1094,9 +1095,18 @@ class PlayerActivity : FragmentActivity() {
     fun startAutoSync(manual: Boolean) {
         val sf = subFile ?: run { if (manual) toast(L("לא נטענה כתובית")); return }
         if (ui.isLive) return
-        val cues = AutoSync.cues(SubtitleManager.shiftedText(sf, ui.subOffset, subScale))
-        if (cues.size < 5) { if (manual) toast(L("לא ניתן לסנכרן את הכתובית הזו")); return }
+        val off = ui.subOffset; val sc = subScale
         syncJob?.cancel()
+        // ניתוח הכתובית ברקע (בסטרימר זה לקח 1.5–2 שניות ותקע את המסך)
+        syncJob = lifecycleScope.launch {
+            val cues = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AutoSync.cues(SubtitleManager.shiftedText(sf, off, sc)) }
+            startAutoSyncWith(sf, cues, manual)
+        }
+    }
+
+    private fun startAutoSyncWith(sf: com.tbm.iptv.subs.SubtitleFile, cues: List<Pair<Long, Long>>, manual: Boolean) {
+        if (subFile !== sf) return
+        if (cues.size < 5) { if (manual) toast(L("לא ניתן לסנכרן את הכתובית הזו")); return }
         val pos = player.currentPosition
         AudioTap.arm(pos)
         player.seekTo(pos)        // זרם חדש מנקודה ידועה – כך יודעים בדיוק איזה רגע בסרט כל דגימה

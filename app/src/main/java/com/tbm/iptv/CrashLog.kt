@@ -82,7 +82,7 @@ object CrashLog {
 }
 
 object BuildConfigLite {
-    const val VERSION = "5.1.5"
+    const val VERSION = "5.1.6"
     /** גרסת כללי הסינון/זיהוי – מוחלפת רק כשהכללים משתנים, ולא בכל עדכון (אחרת כל עדכון גורם לבנייה מחדש איטית של הכל בסטרימר) */
     const val RULES = "r1"
 }

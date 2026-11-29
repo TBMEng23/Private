@@ -554,7 +554,7 @@ private fun BrowseSection(kind: Kind, all: List<Entry>, ver: Int, nav: (Screen) 
             null -> filtered
             FAV_GROUP -> filtered.filter { it.key in favs }
             RECENT_GROUP -> { val m = filtered.associateBy { it.key }; rk0.mapNotNull { m[it] } }
-            NEW_GROUP -> filtered.sortedByDescending { (it as? Channel)?.added ?: (it as? SeriesItem)?.added ?: 0L }.asSequence().filter { kind != Kind.MOVIE || it.isFreshTitle() }.take(200).toList()
+            NEW_GROUP -> filtered.sortedByDescending { (it as? Channel)?.added ?: (it as? SeriesItem)?.added ?: 0L }.asSequence().filter { it.isNewTitle() }.take(200).toList()
             else -> filtered.filter { it.group == group0 }
         }
     }
@@ -1436,6 +1436,10 @@ private fun yearInName(n: String): Int? {
 }
 internal fun Entry.isFreshTitle(): Boolean { val y = yearInName(name) ?: return true; return y >= freshMinYear }
 
+// לשורות "חדשים": רק כותרים מהשנה האחרונה (ספקים "מוסיפים מחדש" סדרות ישנות – הן לא חדשות; עונות חדשות מופיעות ב"על המדף")
+private val newMinYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - 1
+internal fun Entry.isNewTitle(): Boolean { val y = yearInName(name) ?: return true; return y >= newMinYear }
+
 // ============================================================ תצוגת קטגוריות (כמו Televizo)
 @Composable
 private fun CatsList(
@@ -1553,7 +1557,7 @@ private fun RowsView(
         }
     }
     val newest by bgState("newest:$k", pref, empty = emptyList<Entry>()) {
-        pref.filter { it.addedAt() > 0 }.sortedByDescending { it.addedAt() }.asSequence().filter { kind != Kind.MOVIE || it.isFreshTitle() }.take(40).toList() }
+        pref.filter { it.addedAt() > 0 }.sortedByDescending { it.addedAt() }.asSequence().filter { it.isNewTitle() }.take(40).toList() }
     // שורה לכל פלטפורמה (Netflix, Prime, Disney+…) לפי מה שהספק מסמן
     val platformRows by bgState("platforms:$k", pref, empty = emptyList<Pair<String, List<Entry>>>()) {
         if (kind == Kind.LIVE) emptyList() else com.tbm.iptv.data.DiskCache.loadRows("plat_${k}_$profK", diskSig(pref), pref) ?: run {
