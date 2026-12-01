@@ -89,6 +89,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1681,30 +1682,50 @@ private fun FeaturedHero(list0: List<Entry>, kind: Kind, favs: Set<String>, nav:
             if (!pager.isScrollInProgress) runCatching { pager.animateScrollToPage(pager.settledPage + 1) }
         }
     }
-    Box(Modifier.fillMaxWidth().height(440.dp).padding(horizontal = 12.dp, vertical = 6.dp).roundClip(RoundedCornerShape(10.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant)) {
-        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+    val tv = com.tbm.iptv.data.Device.isTv
+    val ctx = LocalContext.current
+    val hscope = rememberCoroutineScope()
+    // בשלט: מעבר בין הבאנרים רק בחצים ימינה/שמאלה, עמוד שלם בכל פעם (בלי "חצי עמוד" ובלי פוקוס שקופץ לעמוד השכן)
+    fun flip(d: Int) { if (n > 1 && !pager.isScrollInProgress) hscope.launch { runCatching { pager.animateScrollToPage(pager.settledPage + d) } } }
+    Box(Modifier.fillMaxWidth().height(if (tv) 250.dp else 320.dp).padding(horizontal = 12.dp, vertical = 6.dp).roundClip(RoundedCornerShape(10.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+        .onPreviewKeyEvent { ev ->
+            if (!tv || ev.nativeKeyEvent.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+            // מימין לשמאל: שמאלה = הבא, ימינה = הקודם
+            when (ev.nativeKeyEvent.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { flip(1); true }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { flip(-1); true }
+                else -> false
+            }
+        }) {
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !tv,
+            beyondViewportPageCount = if (tv) 0 else 1) { page ->
             val e = list[page % n]
             val open = { if (e is SeriesItem) nav(Screen.Series(e)) else if (e is Channel) nav(Screen.Movie(e)) }
-            Box(Modifier.fillMaxSize().clickable { open() }) {
+            val body: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.clickable { open() })) {
                 AsyncImage(e.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0.55f to Color.Transparent, 1f to Color(0xEE0B0C10))))
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 26.dp),
+                    0.45f to Color.Transparent, 1f to Color(0xEE0B0C10))))
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(e.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 2,
+                    Text(e.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (tv) 18.sp else 20.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (e.rating() > 0f) Text("★ %.1f".format(e.rating()), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                            modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (e.rating() > 0f) Text("★ %.1f".format(e.rating()), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                            modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(e.group, color = Color(0xFFCFD0D6), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(e.group, color = Color(0xFFCFD0D6), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val fav = e.key in favs
+                    if (tv) {
+                        // בשלט: כל הבאנר הוא כפתור אחד – OK = פרטים, החזקה = מועדף, חצים = הבא/הקודם
+                        Text(L("OK – פרטים · החזקה – {0} · ◀ ▶ – הבא", if (fav) L("הסר ממועדפים") else L("למועדפים")),
+                            color = Color(0xFFCFD0D6), fontSize = 11.sp)
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = open, shape = RoundedCornerShape(6.dp)) {
                             Icon(Icons.Filled.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L("פרטים"))
                         }
-                        val fav = e.key in favs
                         OutlinedButton(onClick = { Prefs.toggleFav(e.key) }, shape = RoundedCornerShape(6.dp)) {
                             Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(18.dp), tint = if (fav) Color(0xFFE53935) else Color.White)
                             Spacer(Modifier.width(6.dp)); Text(L("מועדף"), color = Color.White)
@@ -1712,6 +1733,8 @@ private fun FeaturedHero(list0: List<Entry>, kind: Kind, favs: Set<String>, nav:
                     }
                 }
             }
+            }
+            if (tv) FocusItem(Modifier.fillMaxSize(), onLongClick = { toggleFavToast(ctx, e.key) }, onClick = { open() }) { body() } else body()
         }
         // נקודות – לחיצה על נקודה קופצת אליה
         val scope = rememberCoroutineScope()
