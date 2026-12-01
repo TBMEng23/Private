@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>משחק הפסלים</title>
+<style>
+  :root { --pink:#e8457f; --pink2:#ff8db5; --bg:#fff4f8; --ink:#3a1424; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--ink);
+    font-family: system-ui, "Segoe UI", Arial, sans-serif; }
+  .wrap { max-width:560px; margin:0 auto; padding:16px 14px 28px; }
+  h1 { margin:4px 0 14px; font-size:26px; text-align:center; color:var(--pink); }
+  .row { display:flex; gap:8px; }
+  input[type=url] { flex:1; min-width:0; font-size:16px; padding:12px; border:2px solid #f3c2d5;
+    border-radius:12px; background:#fff; direction:ltr; text-align:left; color:var(--ink); }
+  button { font-size:16px; font-weight:600; border:0; border-radius:12px; padding:12px 16px;
+    background:#fff; color:var(--pink); border:2px solid var(--pink); }
+  button.main { width:100%; font-size:22px; padding:16px; background:var(--pink); color:#fff; border:0; margin-top:14px; }
+  button.main.stop { background:#6b5560; }
+  .player { margin-top:14px; width:100%; aspect-ratio:16/9; background:#000; border-radius:14px; overflow:hidden; }
+  .player > * { width:100%; height:100%; display:block; }
+  .card { margin-top:14px; background:#fff; border-radius:14px; padding:14px; border:2px solid #f3c2d5; }
+  .lbl { display:flex; justify-content:space-between; align-items:baseline; font-size:17px; }
+  .lbl b { font-size:26px; color:var(--pink); }
+  input[type=range] { width:100%; margin-top:10px; accent-color:var(--pink); height:28px; }
+  .status { margin-top:12px; text-align:center; font-size:17px; min-height:24px; color:#7a5566; }
+  .err { color:#c0143c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>משחק הפסלים</h1>
+
+  <div class="row">
+    <input id="link" type="url" placeholder="קישור מיוטיוב" autocomplete="off">
+    <button id="paste">הדבק</button>
+  </div>
+
+  <div class="player"><div id="yt"></div></div>
+
+  <div class="card">
+    <div class="lbl"><span>עצירות בדקה</span><b id="perMinVal">3</b></div>
+    <input id="perMin" type="range" min="1" max="10" step="1" value="3">
+  </div>
+
+  <button id="go" class="main">התחל</button>
+  <div id="status" class="status"></div>
+</div>
+
+<script>
+const PAUSE_SECONDS = 5;          // how long the music stays stopped before it continues
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+let player = null, apiReady = false, loaded = null;
+let running = false, frozen = false, playedMs = 0, nextStopMs = 0, lastTick = 0, resumeTimer = null;
+
+$('link').value = store.get('link', '');
+$('perMin').value = store.get('perMin', '3');
+$('perMinVal').textContent = $('perMin').value;
+
+$('perMin').addEventListener('input', () => {
+  $('perMinVal').textContent = $('perMin').value;
+  store.set('perMin', $('perMin').value);
+  if (running && !frozen) { playedMs = 0; nextStopMs = randomGap(); }
+});
+$('link').addEventListener('change', () => store.set('link', $('link').value.trim()));
+$('paste').addEventListener('click', () => {
+  let t = '';
+  try { t = window.App ? App.clipboard() : ''; } catch (e) {}
+  if (t) { setLink(t); }
+});
+window.onShared = t => { setLink(t); };
+
+function setLink(text) {
+  const m = String(text).match(/https?:\/\/\S+/);
+  $('link').value = m ? m[0] : String(text).trim();
+  store.set('link', $('link').value);
+  status('');
+}
+
+function parse(url) {
+  let u;
+  try { u = new URL(url.trim()); } catch (e) { return null; }
+  const host = u.hostname.replace(/^www\.|^m\.|^music\./, '');
+  let id = null;
+  const list = u.searchParams.get('list');
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.searchParams.get('v')) id = u.searchParams.get('v');
+    else {
+      const p = u.pathname.split('/').filter(Boolean);
+      if (['shorts', 'embed', 'live', 'v'].includes(p[0])) id = p[1];
+    }
+  } else return null;
+  if (!id && !list) return null;
+  return { id, list };
+}
+
+// Random gap of playing time until the next stop, averaging 60 / (stops per minute) seconds.
+function randomGap() {
+  const avg = 60000 / Number($('perMin').value);
+  return avg * (0.35 + Math.random() * 1.3);
+}
+
+function status(t, isErr) { $('status').textContent = t; $('status').className = 'status' + (isErr ? ' err' : ''); }
+
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+tag.onerror = () => status('אין חיבור ליוטיוב. בדוק את האינטרנט.', true);
+document.head.appendChild(tag);
+window.onYouTubeIframeAPIReady = () => { apiReady = true; };
+
+function load(src) {
+  const vars = { playsinline: 1, rel: 0, origin: location.origin, enablejsapi: 1 };
+  if (src.list) { vars.listType = 'playlist'; vars.list = src.list; }
+  if (!player) {
+    player = new YT.Player('yt', {
+      videoId: src.id || undefined,
+      playerVars: vars,
+      events: {
+        onReady: () => player.playVideo(),
+        onStateChange: onState,
+        onError: e => {
+          const msg = (e.data === 101 || e.data === 150 || e.data === 152 || e.data === 153)
+            ? 'בעל הסרטון לא מאפשר לנגן אותו באפליקציות. בחר שיר אחר.'
+            : 'לא הצלחתי לנגן את הקישור הזה.';
+          status(msg, true);
+        }
+      }
+    });
+  } else if (src.list) {
+    player.loadPlaylist({ list: src.list, listType: 'playlist', index: 0 });
+  } else {
+    player.loadVideoById(src.id);
+  }
+  loaded = JSON.stringify(src);
+}
+
+function onState(e) {
+  if (!running) return;
+  if (e.data === YT.PlayerState.ENDED) { stopGame(); status('השיר נגמר'); }
+  // Someone pressed pause/play on the video itself while the music was stopped by the game: keep the stop.
+  if (frozen && e.data === YT.PlayerState.PLAYING) player.pauseVideo();
+}
+
+function startGame() {
+  const src = parse($('link').value);
+  if (!src) { status('הדבק קישור מיוטיוב לשיר או לפלייליסט', true); return; }
+  if (!apiReady) { status('טוען את יוטיוב... נסה שוב בעוד רגע'); return; }
+  store.set('link', $('link').value.trim());
+  running = true; frozen = false; playedMs = 0; nextStopMs = randomGap(); lastTick = performance.now();
+  $('go').textContent = 'עצור משחק'; $('go').classList.add('stop');
+  status('');
+  if (loaded !== JSON.stringify(src)) load(src); else player.playVideo();
+}
+
+function stopGame() {
+  running = false; frozen = false;
+  clearTimeout(resumeTimer);
+  $('go').textContent = 'התחל'; $('go').classList.remove('stop');
+  if (player && player.pauseVideo) player.pauseVideo();
+}
+
+$('go').addEventListener('click', () => running ? (stopGame(), status('')) : startGame());
+
+// Count only time in which music is actually playing (not loading, not ads paused, not stopped).
+setInterval(() => {
+  const now = performance.now(), dt = now - lastTick; lastTick = now;
+  if (!running || frozen || !player || !player.getPlayerState) return;
+  if (player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+  playedMs += Math.min(dt, 500);
+  if (playedMs >= nextStopMs) {
+    frozen = true;
+    player.pauseVideo();
+    resumeTimer = setTimeout(() => {
+      if (!running) return;
+      frozen = false; playedMs = 0; nextStopMs = randomGap();
+      player.playVideo();
+    }, PAUSE_SECONDS * 1000);
+  }
+}, 100);
+
+window.onAppPause = () => { if (running) { stopGame(); status(''); } };
+</script>
+</body>
+</html>
