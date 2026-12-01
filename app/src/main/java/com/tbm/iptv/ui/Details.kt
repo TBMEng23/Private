@@ -147,8 +147,14 @@ private fun PlatformLine(e: com.tbm.iptv.data.Entry, info: MediaInfo?, tv: Boole
     // רק לפי המקור עצמו: מהשרת – הפלטפורמה שזוהתה מהקטגוריה; מ-Plex – Plex (בלי רשימות חיצוניות של TMDB)
     val local = remember(e.key) { com.tbm.iptv.data.Platforms.detect(e) }
     val list = listOfNotNull(local?.name)
-    if (list.isEmpty()) return
+    // דיבוב לעברית (מהשם/הקטגוריה, וב-Plex – לפי פסי הקול בקובץ; מתעדכן אחרי טעינת הפרטים)
+    val dub = remember(e.key, info) { com.tbm.iptv.data.Sources.hebDub(e) }
+    if (list.isEmpty() && !dub) return
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dub) Text(L("🗣 מדובב לעברית"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(end = 8.dp).background(com.tbm.iptv.ui.DubGreen, RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp))
+        if (list.isEmpty()) return@Row
         Text(L("זמין ב-"), color = Color(0xFF9A9BA3), fontSize = 12.sp)
         Spacer(Modifier.width(6.dp))
         list.forEach { n ->

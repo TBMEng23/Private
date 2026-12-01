@@ -186,8 +186,54 @@ object Plex {
             backdrops = listOfNotNull(art(m.optString("art"))), durationSec = (m.optLong("duration") / 1000).toInt(), tmdbId = tmdb)
     }
 
-    fun movieInfo(c: Channel): MediaInfo = runCatching { meta(sget("/library/metadata/${rk(c.key)}")).firstOrNull()?.let { info(it) } }
+    fun movieInfo(c: Channel): MediaInfo = runCatching { meta(sget("/library/metadata/${rk(c.key)}")).firstOrNull()?.let {
+        Memo.plexHeb.set(c.key, if (hasHeb(it)) 1 else 0); info(it) } }
         .getOrNull() ?: MediaInfo()
+
+    // ---------------- דיבוב לעברית ----------------
+    private val hebLang = Regex("(?i)^(he|heb|iw)$|hebrew|עברית")
+
+    /** יש פס קול בעברית בקובץ (Media → Part → Stream, streamType=2 = שמע) */
+    private fun hasHeb(m: JSONObject): Boolean {
+        val media = m.optJSONArray("Media") ?: return false
+        for (i in 0 until media.length()) {
+            val parts = media.optJSONObject(i)?.optJSONArray("Part") ?: continue
+            for (j in 0 until parts.length()) {
+                val st = parts.optJSONObject(j)?.optJSONArray("Stream") ?: continue
+                for (k in 0 until st.length()) {
+                    val o = st.optJSONObject(k) ?: continue
+                    if (o.optInt("streamType") != 2) continue
+                    if (hebLang.containsMatchIn(o.optString("languageCode")) || hebLang.containsMatchIn(o.optString("language")) ||
+                        hebLang.containsMatchIn(o.optString("languageTag")) || o.optString("title").contains("עברית") ||
+                        o.optString("displayTitle").contains("Hebrew", true) || o.optString("displayTitle").contains("עברית")) return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** האם ידוע שיש דיבוב לעברית (null = עוד לא נבדק) */
+    fun hebKnown(key: String): Boolean? = Memo.plexHeb.peek(key)?.let { it == 1 }
+
+    /** בדיקה ברקע (עדיפות נמוכה) של כל הכותרים מ-Plex שעוד לא נבדקו – פעם אחת לכל כותר, נשמר במכשיר */
+    fun scanHeb(items: List<Entry>): Boolean {
+        var changed = false
+        for (e in items) {
+            if (!e.key.startsWith("plex:") || Memo.plexHeb.peek(e.key) != null) continue
+            val heb = runCatching {
+                if (e is SeriesItem) {
+                    // סדרה: לפי הפרק הראשון
+                    val ep = meta(sget("/library/metadata/${rk(e.key)}/allLeaves?X-Plex-Container-Start=0&X-Plex-Container-Size=1")).firstOrNull()
+                        ?.optString("ratingKey")?.takeIf { it.isNotBlank() } ?: return@runCatching null
+                    meta(sget("/library/metadata/$ep")).firstOrNull()?.let { hasHeb(it) }
+                } else meta(sget("/library/metadata/${rk(e.key)}")).firstOrNull()?.let { hasHeb(it) }
+            }.getOrNull() ?: continue
+            Memo.plexHeb.set(e.key, if (heb) 1 else 0); changed = true
+            Thread.sleep(40)
+        }
+        if (changed) Memo.plexHeb.flush()
+        return changed
+    }
 
     fun seriesDetails(s: SeriesItem): Pair<MediaInfo, List<Episode>> {
         val id = rk(s.key)

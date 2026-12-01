@@ -36,7 +36,7 @@ object Sources {
 
     private val dubRx = Regex("(?i)מדובב|דיבוב|עברית|(?<![a-z])heb(rew)?(?![a-z])|\\bil\\b|ישראל")
     /** מדובב / בעברית */
-    fun hebDub(e: Entry): Boolean = Memo.hebDub.bool(e.name + "\u0001" + e.group) { dubRx.containsMatchIn(e.name) || dubRx.containsMatchIn(e.group) }
+    fun hebDub(e: Entry): Boolean = (if (e.key.startsWith("plex:")) Plex.hebKnown(e.key) else null) ?: Memo.hebDub.bool(e.name + "\u0001" + e.group) { dubRx.containsMatchIn(e.name) || dubRx.containsMatchIn(e.group) }
 
     /** איכות לפי שם / קטגוריה */
     fun quality(e: Entry): String? {

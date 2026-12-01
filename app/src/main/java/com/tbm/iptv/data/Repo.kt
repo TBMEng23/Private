@@ -94,6 +94,7 @@ object Repo {
             if (force || Prefs.str("updated_${p.id}").isBlank())
                 Prefs.setStrQuiet("updated_${p.id}", System.currentTimeMillis().toString())
             scope.launch { Epg.load(p, c, force) }
+            if (plex != null) scanPlexHeb(plex.first + plex.second)
         } catch (e: OutOfMemoryError) {
             System.gc()
             if (!quiet) state.value = LoadState.Error(L("הרשימה גדולה מדי לזיכרון המכשיר"))
@@ -110,6 +111,15 @@ object Repo {
             val cur = content ?: return@launch
             if (cur !== c0) return@launch
             state.value = LoadState.Ready(c0.copy(movies = c0.movies + plex.first, series = c0.series + plex.second))
+            scanPlexHeb(plex.first + plex.second)
+        }
+    }
+
+    /** ברקע: בודק ב-Plex אילו כותרים מדובבים לעברית (פעם אחת לכל כותר) ומרענן את התגים */
+    private fun scanPlexHeb(items: List<Entry>) {
+        scope.launch(Work.one) {
+            if (runCatching { Plex.scanHeb(items) }.getOrDefault(false))
+                kotlinx.coroutines.withContext(Dispatchers.Main) { Prefs.bump() }
         }
     }
 

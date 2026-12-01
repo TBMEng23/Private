@@ -447,7 +447,7 @@ private fun EntryRowStrip(
         items(list) { e ->
             val r = Prefs.resume(e.key)
             Poster(e.name, e.logo, Prefs.isFav(e.key), r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                rating = e.rating(), badge = tag?.invoke(e), focusKey = e.key, onLong = { onLong(e) }) {
+                rating = e.rating(), badge = tag?.invoke(e), focusKey = e.key, onLong = { onLong(e) }, dub = com.tbm.iptv.data.Sources.hebDub(e)) {
                 if (kind == Kind.SERIES && e is SeriesItem) nav(Screen.Series(e))
                 else if (e is Channel) nav(Screen.Movie(e))
             }
@@ -459,7 +459,7 @@ private fun EntryRowStrip(
 private fun Poster(
     name: String, logo: String?, fav: Boolean, progress: Float?, sub: String? = null,
     width: androidx.compose.ui.unit.Dp? = 118.dp, rating: Float = 0f, platform: com.tbm.iptv.data.Platforms.P? = null,
-    badge: String? = null, focusKey: String? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit,
+    badge: String? = null, focusKey: String? = null, onLong: (() -> Unit)? = null, dub: Boolean = false, onClick: () -> Unit,
 ) {
     // בשלט: אחרי חזרה מדף הסרט/הסדרה – הסימון חוזר לפוסטר שנלחץ
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -473,10 +473,14 @@ private fun Poster(
                 if (logo == null) Text(name, Modifier.align(Alignment.Center).padding(6.dp), textAlign = TextAlign.Center, fontSize = 13.sp)
                 AsyncImage(logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (fav) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp))
-                if (rating > 0f) Text("%.1f".format(rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp))
+                Column(Modifier.align(Alignment.TopStart).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (rating > 0f) Text("%.1f".format(rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp))
+                    // מדובב לעברית – תג ירוק
+                    if (dub) Text(L("מדובב"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(DubGreen, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                }
                 if (platform != null) PlatformBadge(platform, Modifier.align(Alignment.BottomStart).padding(4.dp))
                 // "עונה 3 חדשה" / "פרקים חדשים" / "חדש"
                 if (badge != null) Text(L(badge), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -1020,7 +1024,8 @@ fun PosterGrid(items: List<Entry>, favs: Set<String>, modifier: Modifier, onLong
         gridItemsIndexed(items) { _, e ->
             val r = remember(e.key, ver) { Prefs.resume(e.key) }
             Poster(e.name, e.logo, e.key in favs, r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                width = null, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) }) { onClick(e) }
+                width = null, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) },
+                dub = com.tbm.iptv.data.Sources.hebDub(e)) { onClick(e) }
         }
     }
 }
@@ -1747,7 +1752,8 @@ private fun CategoryStrip(
         } else items(shown) { e ->
             val r = remember(e.key) { Prefs.resume(e.key) }
             Poster(e.name, e.logo, e.key in favs, r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                width = 124.dp, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) }) {
+                width = 124.dp, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) },
+                dub = com.tbm.iptv.data.Sources.hebDub(e)) {
                 if (e is SeriesItem) nav(Screen.Series(e)) else if (e is Channel) nav(Screen.Movie(e))
             }
         }
@@ -2003,7 +2009,14 @@ fun dedupeTitles(l: List<Entry>): List<Entry> {
     return groups.values.map { g ->
         if (g.size == 1) g[0]
         else g.firstOrNull { Prefs.resume(it.key) != null }
+            // כפילות: מעדיפים את הגרסה המדובבת לעברית – קודם מ-Plex (שם רוב התוכן מדובב), אחר כך מהספק
+            ?: g.firstOrNull { it.key.startsWith("plex:") && com.tbm.iptv.data.Sources.hebDub(it) }
+            ?: g.firstOrNull { com.tbm.iptv.data.Sources.hebDub(it) }
+            ?: g.firstOrNull { it.key.startsWith("plex:") }
             ?: g.firstOrNull { com.tbm.iptv.data.Sources.quality(it) !in setOf("4K", "CAM") }
             ?: g[0]
     }
 }
+
+/** צבע תג "מדובב" */
+val DubGreen = Color(0xFF2E9E4F)

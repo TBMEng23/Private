@@ -87,6 +87,10 @@ class Memo(private val name: String) {
         return v
     }
 
+    /** ערך שמור בלבד (בלי לחשב) */
+    fun peek(key: String): Int? { load(); return synchronized(this) { getOrNull(key.hashCode()) } }
+    fun set(key: String, v: Int) { load(); synchronized(this) { put(key.hashCode(), v); dirty++ } }
+
     fun bool(key: String, compute: () -> Boolean): Boolean = get(key) { if (compute()) 1 else 0 } == 1
 
     /** שמירה למכשיר אם נוספו החלטות חדשות */
@@ -117,7 +121,9 @@ class Memo(private val name: String) {
         val hebDub = Memo("heb_dub")
         /** שם מנורמל (בלי שנה/איכות/סימנים) של כל פריט, כ-hash – להתאמה מהירה לרשימות TMDB (ז'אנרים, פופולרי) */
         val normTitle = Memo("norm_title")
-        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub, normTitle)
+        /** Plex: האם יש פס קול בעברית (1/0) – נבדק פעם אחת לכל כותר מול השרת */
+        val plexHeb = Memo("plex_heb")
+        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub, normTitle, plexHeb)
         fun flushAll() { all.forEach { it.flush() } }
         fun total() = all.sumOf { it.count() }
         /** טעינה מראש ברקע בפתיחת האפליקציה + שמירה תקופתית; ניקוי קבצים של גרסאות קודמות */
