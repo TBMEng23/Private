@@ -466,7 +466,7 @@ private fun Poster(
     if (focusKey != null && focusKey == FocusMemory.last) LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() }; FocusMemory.last = null
     }
-    FocusItem(Modifier.then(if (focusKey != null) Modifier.focusRequester(fr) else Modifier), onLongClick = onLong,
+    FocusItem(Modifier.then(if (focusKey != null) Modifier.focusRequester(fr) else Modifier), onLongClick = onLong, favKey = focusKey,
         onClick = { if (focusKey != null) FocusMemory.last = focusKey; onClick() }) {
         Column((if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()).padding(4.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).roundClip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -908,7 +908,7 @@ fun ChannelList(
             FocusItem(
                 Modifier.fillMaxWidth().padding(vertical = 1.dp).focusRequester(fr),
                 selected = c.key == selectedKey,
-                onLongClick = { onLong(c) },
+                onLongClick = { onLong(c) }, favKey = c.key,
                 onClick = { onClick(c, i) },
             ) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1036,6 +1036,8 @@ private fun FavoritesSection(content: Content, ver: Int, nav: (Screen) -> Unit) 
     val live by bgState("f-l", lAll, favs, empty = emptyList<Channel>()) { lAll.filterIsInstance<Channel>().filter { it.key in favs } }
     val vod by bgState("f-m", mAll, favs, empty = emptyList<Channel>()) { mAll.filterIsInstance<Channel>().filter { it.key in favs } }
     val ser by bgState("f-s", sAll, favs, empty = emptyList<SeriesItem>()) { sAll.filterIsInstance<SeriesItem>().filter { it.key in favs } }
+    var favMenu by remember { mutableStateOf<MenuTarget?>(null) }
+    favMenu?.let { ItemMenu(it) { favMenu = null } }
     if (live.isEmpty() && vod.isEmpty() && ser.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             Text(L("אין מועדפים עדיין.\nלחיצה ארוכה על ערוץ, סרט או סדרה ← הוסף למועדפים."),
@@ -1047,16 +1049,16 @@ private fun FavoritesSection(content: Content, ver: Int, nav: (Screen) -> Unit) 
         if (live.isNotEmpty()) {
             item { SectionTitle(L("ערוצים")) }
             itemsIndexed(live) { i, c ->
-                EntryRow(c, true, onLong = { Prefs.toggleFav(c.key) }) { Launcher.play(ctx, live.map { it.toPlay() }, i) }
+                EntryRow(c, true, onLong = { favMenu = MenuTarget(Kind.LIVE, c, live) }) { Launcher.play(ctx, live.map { it.toPlay() }, i) }
             }
         }
         if (vod.isNotEmpty()) {
             item { SectionTitle(L("סרטים")) }
-            items(vod) { m -> EntryRow(m, true, onLong = { Prefs.toggleFav(m.key) }) { Launcher.play(ctx, listOf(m.toPlay()), 0) } }
+            items(vod) { m -> EntryRow(m, true, onLong = { favMenu = MenuTarget(Kind.MOVIE, m, vod) }) { Launcher.play(ctx, listOf(m.toPlay()), 0) } }
         }
         if (ser.isNotEmpty()) {
             item { SectionTitle(L("סדרות")) }
-            items(ser) { s -> EntryRow(s, true, onLong = { Prefs.toggleFav(s.key) }) { nav(Screen.Series(s)) } }
+            items(ser) { s -> EntryRow(s, true, onLong = { favMenu = MenuTarget(Kind.SERIES, s, ser) }) { nav(Screen.Series(s)) } }
         }
     }
 }
@@ -1069,7 +1071,7 @@ private fun SectionTitle(t: String) {
 
 @Composable
 private fun EntryRow(e: Entry, fav: Boolean, sub: String? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    FocusItem(Modifier.fillMaxWidth().padding(vertical = 1.dp), onLongClick = onLong, onClick = onClick) {
+    FocusItem(Modifier.fillMaxWidth().padding(vertical = 1.dp), onLongClick = onLong, favKey = e.key, onClick = onClick) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(e.logo, null, Modifier.size(width = 48.dp, height = 36.dp), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(10.dp))
@@ -1756,7 +1758,7 @@ private fun CategoryStrip(
 private fun ChannelCard(c: Channel, fav: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
     val epgVer = Epg.version.intValue
     val now = remember(c.key, epgVer) { Epg.nowNext(c.epgId, c.name).first }
-    FocusItem(onLongClick = onLong, onClick = onClick) {
+    FocusItem(onLongClick = onLong, favKey = c.key, onClick = onClick) {
         Column(Modifier.width(170.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(10.dp)) {
             Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
                 AsyncImage(c.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -1797,7 +1799,7 @@ private fun RankedStrip(title: String, list0: List<Entry>, nav: (Screen) -> Unit
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(list.take(20)) { i, e ->
-                FocusItem(onLongClick = { onLong(e) }, onClick = {
+                FocusItem(onLongClick = { onLong(e) }, favKey = e.key, onClick = {
                     if (e is SeriesItem) nav(Screen.Series(e)) else if (e is Channel) nav(Screen.Movie(e))
                 }) {
                     Column(Modifier.width(168.dp).padding(4.dp)) {

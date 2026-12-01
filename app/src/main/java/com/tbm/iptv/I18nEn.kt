@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "הוסר מהמועדפים" to "Removed from favorites",
+        "⭐ נוסף למועדפים" to "⭐ Added to favorites",
         "מצב תאימות" to "Compatibility mode",
         "{0} · בבאפר {1} שנ' · הורדו {2}MB · וידאו {3} · שמע {4}" to "{0} · buffered {1}s · downloaded {2}MB · video {3} · audio {4}",
         "הסתיים" to "Ended",

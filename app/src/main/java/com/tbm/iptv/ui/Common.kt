@@ -93,10 +93,13 @@ fun FocusItem(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** פריט שאפשר להוסיף למועדפים: לחיצה ארוכה קצרה = תפריט; החזקה ארוכה מאוד (2 שנ') = הוספה/הסרה ממועדפים */
+    favKey: String? = null,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(8.dp)
     // מיקוד בסגנון נטפליקס: מסגרת לבנה עבה, הגדלה ורקע בהיר – ברור מאוד איפה אתה נמצא
@@ -107,7 +110,9 @@ fun FocusItem(
     }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "focusScale")
     // בשלט: לחיצה ארוכה על OK או מקש MENU פותחים את תפריט האפשרויות
+    // עם favKey: התפריט נפתח כשעוזבים את הכפתור (אחרי לחיצה ארוכה), ואם ממשיכים להחזיק 2 שניות – מועדפים במקום תפריט
     var longFired by remember { mutableStateOf(false) }
+    var favFired by remember { mutableStateOf(false) }
     Box(
         modifier
             .onPreviewKeyEvent { ev ->
@@ -118,9 +123,17 @@ fun FocusItem(
                 when {
                     k.keyCode == android.view.KeyEvent.KEYCODE_MENU && k.action == android.view.KeyEvent.ACTION_UP -> { lc(); true }
                     ok && k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount > 0 -> {
-                        if (!longFired) { longFired = true; lc() }; true
+                        if (favKey == null) { if (!longFired) { longFired = true; lc() } }
+                        else {
+                            longFired = true
+                            if (!favFired && k.eventTime - k.downTime >= 2000) { favFired = true; toggleFavToast(ctx, favKey) }
+                        }
+                        true
                     }
-                    ok && k.action == android.view.KeyEvent.ACTION_UP && longFired -> { longFired = false; true }
+                    ok && k.action == android.view.KeyEvent.ACTION_UP && longFired -> {
+                        if (favKey != null && !favFired) lc()
+                        longFired = false; favFired = false; true
+                    }
                     else -> false
                 }
             }
@@ -211,4 +224,12 @@ object Launcher {
 fun fmtTime(ms: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
     return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+}
+
+
+/** הוספה/הסרה ממועדפים עם הודעה קצרה */
+fun toggleFavToast(ctx: android.content.Context, key: String) {
+    com.tbm.iptv.data.Prefs.toggleFav(key)
+    val now = com.tbm.iptv.data.Prefs.isFav(key)
+    android.widget.Toast.makeText(ctx, if (now) com.tbm.iptv.L("⭐ נוסף למועדפים") else com.tbm.iptv.L("הוסר מהמועדפים"), android.widget.Toast.LENGTH_SHORT).show()
 }
