@@ -476,21 +476,20 @@ private fun Poster(
                 AsyncImage(logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (fav) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp))
                 Column(Modifier.align(Alignment.TopStart).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (rating > 0f) Text("%.1f".format(rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp))
+                    if (rating > 0f) Text("%.1f".format(rating), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 3.dp, vertical = 0.dp))
+                    // "עונה 3 חדשה" / "פרקים חדשים" / "חדש" – קטן ולמעלה, כדי לא להסתיר את תגי הפלטפורמה למטה
+                    if (badge != null) Text(L(badge), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp,
+                        modifier = Modifier.background(Color(0xFFE50914), RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 0.dp))
                 }
                 // תגי מקור: פלטפורמה/סטודיו + Plex (זה לצד זה)
                 // למטה: מדובב (ירוק) + פלטפורמה/Plex – לא מסתיר את הפוסטר
-                if (platform.isNotEmpty() || dub) Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (dub) Text(L("מדובב"), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                        modifier = Modifier.background(DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+                if (platform.isNotEmpty() || dub) Row(Modifier.align(Alignment.BottomStart).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (dub) Text(L("מדובב"), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1, lineHeight = 9.sp,
+                        modifier = Modifier.background(DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 0.dp))
                     platform.forEach { PlatformBadge(it) }
                 }
-                // "עונה 3 חדשה" / "פרקים חדשים" / "חדש"
-                if (badge != null) Text(L(badge), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xFFE50914), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp))
                 if (progress != null && progress > 0f) LinearProgressIndicator(
                     progress = { progress.coerceIn(0f, 1f) },
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -1866,8 +1865,8 @@ private fun RankedStrip(title: String, list0: List<Entry>, nav: (Screen) -> Unit
 /** תווית פלטפורמה על פוסטר (טקסט בצבעי המותג, בלי לוגו) */
 @Composable
 fun PlatformBadge(p: com.tbm.iptv.data.Platforms.P, modifier: Modifier = Modifier) {
-    Text(p.short, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
-        modifier = modifier.background(Color(p.color), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+    Text(p.short, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1, lineHeight = 9.sp,
+        modifier = modifier.background(Color(p.color), RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 0.dp))
 }
 
 
