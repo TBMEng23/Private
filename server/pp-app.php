@@ -241,6 +241,18 @@ add_action( 'login_footer', function () {
 	<?php
 } );
 
+/* ---- חיפוש לפי שם, מק"ט או ברקוד (משמש את רשימת המוצרים) ---- */
+function pp_search_ids( $s ) {
+	global $wpdb;
+	$t    = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'pending', 'private' ), 's' => $s, 'fields' => 'ids', 'posts_per_page' => -1, 'suppress_filters' => false ) );
+	$like = '%' . $wpdb->esc_like( $s ) . '%';
+	$sku  = $wpdb->get_col( $wpdb->prepare(
+		"SELECT DISTINCT IF(p.post_type = 'product_variation', p.post_parent, p.ID) FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ('_sku','_global_unique_id') AND m.meta_value LIKE %s AND p.post_type IN ('product','product_variation')",
+		$like
+	) );
+	return array_values( array_unique( array_filter( array_map( 'intval', array_merge( $t, $sku ) ) ) ) );
+}
+
 /* ---- נתוני מוצר מלאים ---- */
 function pp_app_item_data( $p ) {
 	$id   = $p->get_id();
@@ -854,7 +866,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 <div class="bar" id="bar">
 	<h1><span>ניהול מוצרים <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-help" type="button">☰ תפריט</button><button class="btn" id="bt-f" type="button">סינון</button><button class="btn" id="bt-back" type="button" style="display:none">→ חזרה</button></span></h1>
 	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on">מוצרים</button><button type="button" data-v="brands">מותגים</button><button type="button" data-v="cats">קטגוריות</button><button type="button" data-v="hist">היסטוריה</button></div>
-	<div class="srow"><input id="s" type="search" placeholder="חיפוש מוצר..." enterkeyhint="search"><button class="btn" id="bt-s" type="button">חפש</button></div>
+	<div class="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button">חפש</button></div>
 	<label class="sw"><input type="checkbox" id="f-all"><span>הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
 	<div class="flt" id="flt">
 		<select id="f-brand"></select>
@@ -929,7 +941,7 @@ if('IntersectionObserver' in window){new IntersectionObserver(function(en){if(en
 $('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.stopPropagation();var i=+q.dataset.qpub,p=items[i];ask('להחזיר לחנות את "'+p.name+'"? הוא יוצג באתר ללקוחות.','החזר לחנות').then(function(ok){if(!ok)return;q.disabled=true;post('field',{f:'status',v:'publish'},p.id).then(function(d){items[i]=d;var c=document.querySelector('.card[data-i="'+i+'"]');if(c)c.outerHTML=card(d,i);toast('הוחזר לחנות ✓')}).catch(function(er){q.disabled=false;toast(er.message,true)})});return}
 	var c=e.target.closest('.card');if(c)open(+c.dataset.i,true)};
 /* תצוגות */
-function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help');$('#s').value='';$('#s').placeholder=v==='brands'?'חיפוש מותג...':(v==='cats'?'חיפוש קטגוריה...':'חיפוש מוצר...');
+function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help');$('#s').value='';$('#s').placeholder=v==='brands'?'חיפוש מותג...':(v==='cats'?'חיפוש קטגוריה...':'חיפוש לפי שם, מק״ט או ברקוד...');
 	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='help')showHelp();window.scrollTo(0,0)}
 function tile(attr,t,name){var c=allOn()?t[5]+' מוצרים'+(t[5]!==t[3]?' · '+t[3]+' בחנות':''):t[3]+' מוצרים';return '<div class="tile'+(t[3]?'':' dim')+'" '+attr+'>'+(t[4]?'<img loading="lazy" src="'+esc(t[4])+'" alt="">':'<div class="ni"></div>')+'<b>'+esc(name)+'</b><small>'+c+'</small></div>'}
 function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&b[1].toLowerCase().indexOf(q)<0))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
