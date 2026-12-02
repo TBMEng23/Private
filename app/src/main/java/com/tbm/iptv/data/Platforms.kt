@@ -29,6 +29,23 @@ object Platforms {
     private val byPrefix = HashMap<String, P>()
 
     /** מזהה לפי שם הקבוצה ואז לפי שם הכותר (קידומת כמו "4K-AMZ -"). מטמון לפי קבוצה/קידומת – מעט regex גם על אלפי פריטים */
+    private val plexP by lazy { all.first { it.id == "plex" } }
+
+    /** כל התגים לכותר: Plex תמיד כשהגיע מ-Plex, ולצידו הפלטפורמה/הסטודיו אם זוהו (למשל דיסני + Plex) */
+    fun detectAll(e: Entry): List<P> {
+        val fromPlex = e.key.startsWith("plex:")
+        val d = detect(e)?.takeIf { !(fromPlex && it.id == "plex") }
+            ?: if (fromPlex) prefixOnly(e) else null
+        return if (fromPlex) listOfNotNull(d, plexP) else listOfNotNull(d)
+    }
+
+    private fun prefixOnly(e: Entry): P? {
+        val prefix = e.name.substringBefore(" - ", "").take(14)
+        if (prefix.isBlank()) return null
+        val p = synchronized(byPrefix) { byPrefix.getOrPut(prefix) { all.firstOrNull { it.rx.containsMatchIn(prefix) } ?: NONE } }
+        return if (p === NONE || p.id == "plex") null else p
+    }
+
     fun detect(e: Entry): P? {
         val g = synchronized(byGroup) { byGroup.getOrPut(e.group) { all.firstOrNull { it.rx.containsMatchIn(e.group) } ?: NONE } }
         if (g !== NONE) return g

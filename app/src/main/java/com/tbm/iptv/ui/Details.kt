@@ -145,8 +145,7 @@ private fun MetaLine(info: MediaInfo?, rating: Float, extra: String?) {
 @Composable
 private fun PlatformLine(e: com.tbm.iptv.data.Entry, info: MediaInfo?, tv: Boolean) {
     // רק לפי המקור עצמו: מהשרת – הפלטפורמה שזוהתה מהקטגוריה; מ-Plex – Plex (בלי רשימות חיצוניות של TMDB)
-    val local = remember(e.key) { com.tbm.iptv.data.Platforms.detect(e) }
-    val list = listOfNotNull(local?.name)
+    val list = remember(e.key) { com.tbm.iptv.data.Platforms.detectAll(e).map { it.name } }
     // דיבוב לעברית (מהשם/הקטגוריה, וב-Plex – לפי פסי הקול בקובץ; מתעדכן אחרי טעינת הפרטים)
     val dub = remember(e.key, info) { com.tbm.iptv.data.Sources.hebDub(e) }
     if (list.isEmpty() && !dub) return
@@ -562,7 +561,11 @@ private fun SourcesBlock(e: com.tbm.iptv.data.Entry, kind: Kind, onPick: (com.tb
         alts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching {
                 val all = if (kind == Kind.SERIES) content.series else content.movies
-                com.tbm.iptv.data.Sources.alternatives(e, com.tbm.iptv.data.Catalog.get(kind, all).items)
+                // סדר: הנוכחי, ואחריו המדובבים מ-Plex, מדובבים אחרים, Plex, והשאר
+                com.tbm.iptv.data.Sources.alternatives(e, com.tbm.iptv.data.Catalog.get(kind, all).items).sortedBy { o ->
+                    val plex = o.key.startsWith("plex:"); val dub = com.tbm.iptv.data.Sources.hebDub(o)
+                    when { o.key == e.key -> 0; plex && dub -> 1; dub -> 2; plex -> 3; else -> 4 }
+                }
             }.getOrDefault(emptyList())
         }
     }
@@ -583,7 +586,13 @@ private fun SourcesBlock(e: com.tbm.iptv.data.Entry, kind: Kind, onPick: (com.tb
                             when (q) { "4K" -> Color(0xFF7B1FA2); "FHD" -> Color(0xFF1565C0); "HD" -> Color(0xFF2E7D32); "CAM" -> Color(0xFFB71C1C); else -> Color(0xFF424242) },
                             RoundedCornerShape(4.dp)).padding(vertical = 3.dp), textAlign = TextAlign.Center)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(o.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // מקור (Plex / פלטפורמה) ודיבוב – כדי לבחור בקלות את הגרסה המדובבת
+                            com.tbm.iptv.data.Platforms.detectAll(o).forEach { com.tbm.iptv.ui.PlatformBadge(it) }
+                            if (com.tbm.iptv.data.Sources.hebDub(o)) Text(L("מדובב"), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.background(com.tbm.iptv.ui.DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+                            Text(o.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(o.group + if (cur) "  ·  " + L("נוכחי") else "", color = Color(0xFF9A9BA3), fontSize = 12.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }

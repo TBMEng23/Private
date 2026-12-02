@@ -448,7 +448,8 @@ private fun EntryRowStrip(
         items(list) { e ->
             val r = Prefs.resume(e.key)
             Poster(e.name, e.logo, Prefs.isFav(e.key), r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                rating = e.rating(), badge = tag?.invoke(e), focusKey = e.key, onLong = { onLong(e) }, dub = com.tbm.iptv.data.Sources.hebDub(e)) {
+                rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detectAll(e), badge = tag?.invoke(e), focusKey = e.key, onLong = { onLong(e) },
+                dub = com.tbm.iptv.data.Sources.hebDub(e)) {
                 if (kind == Kind.SERIES && e is SeriesItem) nav(Screen.Series(e))
                 else if (e is Channel) nav(Screen.Movie(e))
             }
@@ -459,7 +460,7 @@ private fun EntryRowStrip(
 @Composable
 private fun Poster(
     name: String, logo: String?, fav: Boolean, progress: Float?, sub: String? = null,
-    width: androidx.compose.ui.unit.Dp? = 118.dp, rating: Float = 0f, platform: com.tbm.iptv.data.Platforms.P? = null,
+    width: androidx.compose.ui.unit.Dp? = 118.dp, rating: Float = 0f, platform: List<com.tbm.iptv.data.Platforms.P> = emptyList(),
     badge: String? = null, focusKey: String? = null, onLong: (() -> Unit)? = null, dub: Boolean = false, onClick: () -> Unit,
 ) {
     // בשלט: אחרי חזרה מדף הסרט/הסדרה – הסימון חוזר לפוסטר שנלחץ
@@ -482,7 +483,10 @@ private fun Poster(
                     if (dub) Text(L("מדובב"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(DubGreen, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 }
-                if (platform != null) PlatformBadge(platform, Modifier.align(Alignment.BottomStart).padding(4.dp))
+                // תגי מקור: פלטפורמה/סטודיו + Plex (זה לצד זה)
+                if (platform.isNotEmpty()) Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    platform.forEach { PlatformBadge(it) }
+                }
                 // "עונה 3 חדשה" / "פרקים חדשים" / "חדש"
                 if (badge != null) Text(L(badge), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xFFE50914), RoundedCornerShape(4.dp))
@@ -1025,7 +1029,7 @@ fun PosterGrid(items: List<Entry>, favs: Set<String>, modifier: Modifier, onLong
         gridItemsIndexed(items) { _, e ->
             val r = remember(e.key, ver) { Prefs.resume(e.key) }
             Poster(e.name, e.logo, e.key in favs, r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                width = null, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) },
+                width = null, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detectAll(e), focusKey = e.key, onLong = { onLong(e) },
                 dub = com.tbm.iptv.data.Sources.hebDub(e)) { onClick(e) }
         }
     }
@@ -1775,7 +1779,7 @@ private fun CategoryStrip(
         } else items(shown) { e ->
             val r = remember(e.key) { Prefs.resume(e.key) }
             Poster(e.name, e.logo, e.key in favs, r?.let { it.first.toFloat() / it.second.coerceAtLeast(1) },
-                width = 124.dp, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detect(e), focusKey = e.key, onLong = { onLong(e) },
+                width = 124.dp, rating = e.rating(), platform = com.tbm.iptv.data.Platforms.detectAll(e), focusKey = e.key, onLong = { onLong(e) },
                 dub = com.tbm.iptv.data.Sources.hebDub(e)) {
                 if (e is SeriesItem) nav(Screen.Series(e)) else if (e is Channel) nav(Screen.Movie(e))
             }
@@ -1839,7 +1843,8 @@ private fun RankedStrip(title: String, list0: List<Entry>, nav: (Screen) -> Unit
                             Box(Modifier.weight(1f).aspectRatio(2f / 3f).roundClip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                 if (e.logo == null) Text(e.name, Modifier.align(Alignment.Center).padding(6.dp), textAlign = TextAlign.Center, fontSize = 12.sp)
                                 AsyncImage(e.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                com.tbm.iptv.data.Platforms.detect(e)?.let { PlatformBadge(it, Modifier.align(Alignment.BottomStart).padding(4.dp)) }
+                                com.tbm.iptv.data.Platforms.detectAll(e).takeIf { it.isNotEmpty() }?.let { ps ->
+                                    Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) { ps.forEach { PlatformBadge(it) } } }
                                 if (e.rating() > 0f) Text("%.1f".format(e.rating()), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
