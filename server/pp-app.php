@@ -202,7 +202,7 @@ add_action( 'login_enqueue_scripts', function () {
 	?>
 <meta name="theme-color" content="#1f6b4f">
 <style>
-body.pp-app-login{background:linear-gradient(180deg,#1f6b4f 0,#1f6b4f 230px,#f4f6f5 230px);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+body.pp-app-login{background:linear-gradient(180deg,#1f6b4f 0,#1f6b4f 300px,#f4f6f5 300px);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
 body.pp-app-login #login{width:100%;max-width:400px;padding:36px 18px 24px;box-sizing:border-box}
 body.pp-app-login h1 a{background:#fff url(<?php echo esc_url( $logo ); ?>) center/contain no-repeat;background-origin:content-box;padding:14px;box-sizing:border-box;width:200px;height:120px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.18);margin:0 auto 18px}
 body.pp-app-login .pp-lh{text-align:center;color:#fff;margin:0 0 18px}
