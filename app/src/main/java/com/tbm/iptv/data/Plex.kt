@@ -187,11 +187,33 @@ object Plex {
     }
 
     fun movieInfo(c: Channel): MediaInfo = runCatching { meta(sget("/library/metadata/${rk(c.key)}")).firstOrNull()?.let {
-        Memo.plexHeb.set(c.key, if (hasHeb(it)) 1 else 0); info(it) } }
+        Memo.plexHeb.set(c.key, if (hasHeb(it)) 1 else 0); PlexLangs.put(c.key, langs(it)); PlexLangs.save(); info(it) } }
         .getOrNull() ?: MediaInfo()
 
     // ---------------- דיבוב לעברית ----------------
     private val hebLang = Regex("(?i)^(he|heb|iw)$|hebrew|עברית")
+
+    /** שפות השמע (streamType=2) והכתוביות (streamType=3) בקובץ */
+    private fun langs(m: JSONObject): Pair<List<String>, List<String>> {
+        val aud = LinkedHashSet<String>(); val sub = LinkedHashSet<String>()
+        val media = m.optJSONArray("Media") ?: return emptyList<String>() to emptyList()
+        for (i in 0 until media.length()) {
+            val parts = media.optJSONObject(i)?.optJSONArray("Part") ?: continue
+            for (j in 0 until parts.length()) {
+                val st = parts.optJSONObject(j)?.optJSONArray("Stream") ?: continue
+                for (k in 0 until st.length()) {
+                    val o = st.optJSONObject(k) ?: continue
+                    val code = o.optString("languageCode").ifBlank { o.optString("languageTag") }.ifBlank { o.optString("language") }
+                    if (code.isBlank()) continue
+                    when (o.optInt("streamType")) { 2 -> aud += code; 3 -> sub += code }
+                }
+            }
+        }
+        return aud.toList() to sub.toList()
+    }
+
+    /** שפות שמע/כתוביות שנשמרו לכותר מ-Plex (null = עוד לא נבדק) */
+    fun langsOf(key: String): Pair<List<String>, List<String>>? = PlexLangs.get(key)
 
     /** יש פס קול בעברית בקובץ (Media → Part → Stream, streamType=2 = שמע) */
     private fun hasHeb(m: JSONObject): Boolean {
@@ -219,19 +241,19 @@ object Plex {
     fun scanHeb(items: List<Entry>): Boolean {
         var changed = false
         for (e in items) {
-            if (!e.key.startsWith("plex:") || Memo.plexHeb.peek(e.key) != null) continue
-            val heb = runCatching {
+            if (!e.key.startsWith("plex:") || (Memo.plexHeb.peek(e.key) != null && PlexLangs.get(e.key) != null)) continue
+            val m = runCatching {
                 if (e is SeriesItem) {
                     // סדרה: לפי הפרק הראשון
                     val ep = meta(sget("/library/metadata/${rk(e.key)}/allLeaves?X-Plex-Container-Start=0&X-Plex-Container-Size=1")).firstOrNull()
                         ?.optString("ratingKey")?.takeIf { it.isNotBlank() } ?: return@runCatching null
-                    meta(sget("/library/metadata/$ep")).firstOrNull()?.let { hasHeb(it) }
-                } else meta(sget("/library/metadata/${rk(e.key)}")).firstOrNull()?.let { hasHeb(it) }
+                    meta(sget("/library/metadata/$ep")).firstOrNull()
+                } else meta(sget("/library/metadata/${rk(e.key)}")).firstOrNull()
             }.getOrNull() ?: continue
-            Memo.plexHeb.set(e.key, if (heb) 1 else 0); changed = true
+            Memo.plexHeb.set(e.key, if (hasHeb(m)) 1 else 0); PlexLangs.put(e.key, langs(m)); changed = true
             Thread.sleep(40)
         }
-        if (changed) Memo.plexHeb.flush()
+        if (changed) { Memo.plexHeb.flush(); PlexLangs.save() }
         return changed
     }
 
@@ -257,5 +279,42 @@ object Plex {
                 else sget("/:/progress?key=$id&identifier=com.plexapp.plugins.library&time=$pos&state=stopped")
             }
         }
+    }
+}
+
+
+/** שפות שמע וכתוביות של כותרים מ-Plex – נשמר במכשיר (קובץ קטן) */
+object PlexLangs {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<List<String>, List<String>>>()
+    private val file get() = java.io.File(com.tbm.iptv.App.instance.filesDir, "plex_langs.txt")
+    @Volatile private var loaded = false
+    private fun load() {
+        if (loaded) return
+        synchronized(this) {
+            if (loaded) return
+            runCatching { if (file.exists()) file.readLines().forEach { l ->
+                val p = l.split('\t'); if (p.size == 3) map[p[0]] = p[1].split(',').filter { it.isNotBlank() } to p[2].split(',').filter { it.isNotBlank() } } }
+            loaded = true
+        }
+    }
+    fun get(key: String): Pair<List<String>, List<String>>? { load(); return map[key] }
+    fun put(key: String, v: Pair<List<String>, List<String>>) { load(); map[key] = v }
+    fun save() = runCatching { file.writeText(map.entries.joinToString("\n") { (k, v) -> "$k\t${v.first.joinToString(",")}\t${v.second.joinToString(",")}" }) }
+
+    /** שם השפה לתצוגה */
+    fun name(code: String): String = when (code.lowercase().take(3)) {
+        "he", "heb", "iw" -> L("עברית"); "en", "eng" -> L("אנגלית"); "ar", "ara" -> L("ערבית"); "ru", "rus" -> L("רוסית")
+        "es", "spa" -> L("ספרדית"); "fr", "fre", "fra" -> L("צרפתית"); "de", "ger", "deu" -> L("גרמנית"); "it", "ita" -> L("איטלקית")
+        "ja", "jpn" -> L("יפנית"); "ko", "kor" -> L("קוריאנית"); "zh", "chi", "zho" -> L("סינית"); "pt", "por" -> L("פורטוגזית")
+        else -> code.uppercase()
+    }
+
+    /** "🔊 עברית, אנגלית · 💬 עברית" */
+    fun label(key: String): String? {
+        val (a, s) = get(key) ?: return null
+        val parts = listOfNotNull(
+            a.map { name(it) }.distinct().takeIf { it.isNotEmpty() }?.let { "🔊 " + it.joinToString(", ") },
+            s.map { name(it) }.distinct().takeIf { it.isNotEmpty() }?.let { "💬 " + it.joinToString(", ") })
+        return parts.joinToString("  ·  ").ifBlank { null }
     }
 }

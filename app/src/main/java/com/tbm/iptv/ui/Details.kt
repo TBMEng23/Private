@@ -148,6 +148,8 @@ private fun PlatformLine(e: com.tbm.iptv.data.Entry, info: MediaInfo?, tv: Boole
     val list = remember(e.key) { com.tbm.iptv.data.Platforms.detectAll(e).map { it.name } }
     // דיבוב לעברית (מהשם/הקטגוריה, וב-Plex – לפי פסי הקול בקובץ; מתעדכן אחרי טעינת הפרטים)
     val dub = remember(e.key, info) { com.tbm.iptv.data.Sources.hebDub(e) }
+    val langs = remember(e.key, info) { if (e.key.startsWith("plex:")) com.tbm.iptv.data.PlexLangs.label(e.key) else null }
+    if (langs != null) Text(langs, color = Color(0xFFCFD0D6), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
     if (list.isEmpty() && !dub) return
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (dub) Text(L("🗣 מדובב לעברית"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -593,8 +595,14 @@ private fun SourcesBlock(e: com.tbm.iptv.data.Entry, kind: Kind, onPick: (com.tb
                                 modifier = Modifier.background(com.tbm.iptv.ui.DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                             Text(o.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(o.group + if (cur) "  ·  " + L("נוכחי") else "", color = Color(0xFF9A9BA3), fontSize = 12.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                        // מאיפה: שרת הסרטים או Plex
+                        val fromPlex = o.key.startsWith("plex:")
+                        Text((if (fromPlex) L("מ-Plex") else L("משרת הסרטים")) + "  ·  " + o.group + if (cur) "  ·  " + L("נוכחי") else "",
+                            color = Color(0xFF9A9BA3), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Plex: שפות שמע וכתוביות בקובץ
+                        if (fromPlex) com.tbm.iptv.data.PlexLangs.label(o.key)?.let {
+                            Text(it, color = Color(0xFFCFD0D6), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     Text(if (kind == Kind.MOVIE) "▶" else if (cur) "✓" else "›", color = Color.White, fontSize = 16.sp)
                 }
