@@ -298,7 +298,7 @@ function pp_app_attr_set( $p, $key, $label, $value ) {
 	$atts = $p->get_attributes();
 	$vals = array_values( array_filter( array_map( 'trim', explode( ',', wp_strip_all_tags( $value ) ) ), 'strlen' ) );
 	if ( '' !== $key && isset( $atts[ $key ] ) ) {
-		$a  = $atts[ $key ];
+		$a  = clone $atts[ $key ];
 		$nm = wc_attribute_label( $a->get_name(), $p );
 		if ( $a->get_variation() ) { throw new Exception( 'זה מאפיין של גדלים – עורכים אותו בגדלים עצמם' ); }
 		if ( ! $vals ) {
@@ -347,7 +347,7 @@ function pp_app_attr_set( $p, $key, $label, $value ) {
 function pp_attr_ensure( $p, $key, $value ) {
 	$atts = $p->get_attributes();
 	if ( ! isset( $atts[ $key ] ) ) { throw new Exception( 'מאפיין לא קיים' ); }
-	$a     = $atts[ $key ];
+	$a     = clone $atts[ $key ];
 	$value = trim( wp_strip_all_tags( (string) $value ) );
 	if ( '' === $value ) { throw new Exception( 'ערך ריק' ); }
 	if ( $a->is_taxonomy() ) {
@@ -400,6 +400,7 @@ function pp_attr_prune( $pid ) {
 			if ( in_array( $cmp, $u, true ) ) { $keep[] = $o; }
 		}
 		if ( $keep && count( $keep ) !== count( $opts ) ) {
+			$a = clone $a;
 			$a->set_options( $keep );
 			$atts[ $k ] = $a;
 			$ch = true;
