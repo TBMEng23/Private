@@ -874,21 +874,32 @@ private fun BackupPage() {
 private fun KidsExtraPage(pid: String) {
     Prefs.version.intValue
     val names = remember(pid) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(Prefs.kidsNames(pid)); if (isEmpty()) add("") } }
+    // גיל לכל ילד – התוכן מסונן לפי גיל הילד שנבחר ב"מי צופה?"
+    val ages = remember(pid) { androidx.compose.runtime.mutableStateListOf<String>().apply { names.forEach { add(Prefs.kidAge(pid, it)?.toString() ?: "") } } }
     Card {
         Column(Modifier.padding(14.dp)) {
             Text(L("שמות הילדים (עד 5)"), fontWeight = FontWeight.Bold)
-            Text(L("מופיעים בברכה במסך הבית, וכל ילד מקבל מועדפים משלו."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("מופיעים בברכה במסך הבית, וכל ילד מקבל מועדפים משלו. לפי הגיל – התוכן מסונן לילד שנבחר ב\"מי צופה?\" (בלי בחירה – לפי הצעיר)."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             names.forEachIndexed { i, n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(n, { names[i] = it }, singleLine = true, label = { Text(L("ילד {0}", i + 1)) },
                         modifier = Modifier.weight(1f).padding(top = 4.dp))
-                    IconButton(onClick = { names.removeAt(i); if (names.isEmpty()) names.add("") }) { Icon(Icons.Filled.Delete, L("מחק")) }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedTextField(ages.getOrElse(i) { "" }, { v -> while (ages.size <= i) ages.add(""); ages[i] = v.filter { it.isDigit() }.take(2) },
+                        singleLine = true, label = { Text(L("גיל")) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        modifier = Modifier.width(80.dp).padding(top = 4.dp))
+                    IconButton(onClick = { names.removeAt(i); if (i < ages.size) ages.removeAt(i); if (names.isEmpty()) { names.add(""); ages.add("") } }) { Icon(Icons.Filled.Delete, L("מחק")) }
                 }
             }
             Row(Modifier.padding(top = 8.dp)) {
-                if (names.size < 5) OutlinedButton(onClick = { names.add("") }) { Text(L("+ הוסף ילד")) }
+                if (names.size < 5) OutlinedButton(onClick = { names.add(""); ages.add("") }) { Text(L("+ הוסף ילד")) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { Prefs.setKidsNames(pid, names) }) { Text(L("שמור")) }
+                Button(onClick = {
+                    names.forEachIndexed { i, n -> if (n.isNotBlank()) Prefs.setKidAge(pid, n, ages.getOrNull(i)?.toIntOrNull()) }
+                    Prefs.setKidsNames(pid, names)
+                }) { Text(L("שמור")) }
             }
         }
     }

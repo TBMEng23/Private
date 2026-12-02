@@ -479,12 +479,12 @@ private fun Poster(
                     if (rating > 0f) Text("%.1f".format(rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp))
-                    // מדובב לעברית – תג ירוק
-                    if (dub) Text(L("מדובב"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(DubGreen, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 }
                 // תגי מקור: פלטפורמה/סטודיו + Plex (זה לצד זה)
-                if (platform.isNotEmpty()) Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                // למטה: מדובב (ירוק) + פלטפורמה/Plex – לא מסתיר את הפוסטר
+                if (platform.isNotEmpty() || dub) Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (dub) Text(L("מדובב"), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                        modifier = Modifier.background(DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                     platform.forEach { PlatformBadge(it) }
                 }
                 // "עונה 3 חדשה" / "פרקים חדשים" / "חדש"

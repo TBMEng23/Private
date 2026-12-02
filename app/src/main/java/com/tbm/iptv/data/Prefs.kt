@@ -51,7 +51,7 @@ object Prefs {
     @Volatile private var sigV = -1
     @Volatile private var sigVal = 0
     private val catalogPrefixes = listOf("kinc_", "kexc_", "kxi_", "pin", "adult_mode", "locked_", "kids_", "hidden", "countries_",
-        "renames", "order", "pinned_", "gorder_", "profiles", "lean", "plex_", "kw_", "kblock")
+        "renames", "order", "pinned_", "gorder_", "profiles", "lean", "plex_", "kw_", "kblock", "kidsel_", "kidage_", "kidnames_")
     fun catalogSig(): Int {
         val v = version.intValue
         if (v == sigV) return sigVal
@@ -242,7 +242,20 @@ object Prefs {
         get() = str("profile", "main")
         set(v) = setStr("profile", v)
 
-    fun profile(): Profile = profiles().let { l -> l.firstOrNull { it.id == profileId } ?: l.first() }
+    fun profile(): Profile {
+        val p = profiles().let { l -> l.firstOrNull { it.id == profileId } ?: l.first() }
+        if (!p.kids) return p
+        // פרופיל ילדים משותף: הסינון לפי גיל הילד שצופה עכשיו; אם לא נבחר ילד – לפי הצעיר שבהם (הכי בטוח)
+        val names = kidsNames(p.id)
+        if (names.isEmpty()) return p
+        val sel = str("kidsel_${p.id}").takeIf { it in names }
+        val eff = sel?.let { kidAge(p.id, it) } ?: names.mapNotNull { kidAge(p.id, it) }.minOrNull()
+        return if (eff != null && eff != p.age) p.copy(age = eff) else p
+    }
+
+    /** גיל של ילד בפרופיל ילדים (null = לא הוגדר) */
+    fun kidAge(pid: String, name: String): Int? = str("kidage_${pid}_${name.trim()}").toIntOrNull()?.takeIf { it in 1..17 }
+    fun setKidAge(pid: String, name: String, age: Int?) = setStr("kidage_${pid}_${name.trim()}", age?.toString() ?: "")
     val isKids get() = profile().kids
     private fun pk(k: String) = "${k}_${profileId}"
 

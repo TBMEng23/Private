@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "מופיעים בברכה במסך הבית, וכל ילד מקבל מועדפים משלו. לפי הגיל – התוכן מסונן לילד שנבחר ב\"מי צופה?\" (בלי בחירה – לפי הצעיר)." to "Shown in the home greeting; each child gets their own favorites. Content is filtered by the age of the child picked in \"Who is watching?\" (none picked – the youngest).",
+        "גיל" to "Age",
         "פתח את Plex להתחברות" to "Open Plex to sign in",
         "לחץ \"התחבר\" – ייפתח האתר של Plex. מתחברים שם עם החשבון, והאפליקציה מתחברת לבד." to "Tap \"Connect\" – the Plex site opens. Sign in there and the app connects by itself.",
         "התחבר באתר של Plex שנפתח – האפליקציה תתחבר לבד" to "Sign in on the Plex page that opened – the app connects by itself",
