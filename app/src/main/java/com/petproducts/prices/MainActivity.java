@@ -1,0 +1,104 @@
+package com.petproducts.prices;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/** עטיפה לאפליקציית המחירים של Pet Products (petproducts.co.il/pp-app). */
+public class MainActivity extends Activity {
+
+    private static final String HOST = "petproducts.co.il";
+    private static final String START = "https://petproducts.co.il/wp-admin/admin.php?page=pp-app";
+
+    private WebView web;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        web.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportMultipleWindows(false);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(web, true);
+
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String h = u.getHost();
+                if (h != null && (h.equals(HOST) || h.endsWith("." + HOST))) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame()) {
+                    String html = "<html dir='rtl'><body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#1d2b25'>"
+                            + "<h3>אין חיבור לאינטרנט</h3><p>בדוק את החיבור ונסה שוב.</p>"
+                            + "<a href='" + START + "' style='display:inline-block;margin-top:12px;padding:12px 24px;background:#1f6b4f;color:#fff;border-radius:10px;text-decoration:none'>נסה שוב</a>"
+                            + "</body></html>";
+                    v.loadDataWithBaseURL(START, html, "text/html", "utf-8", null);
+                }
+            }
+        });
+
+        if (state != null) {
+            web.restoreState(state);
+        } else {
+            web.loadUrl(START);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) {
+            web.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
