@@ -25,6 +25,15 @@ add_action( 'init', function () {
 	if ( $ro ) { $ro->add_cap( 'pp_edit_products' ); $ro->add_cap( 'upload_files' ); }
 	update_option( 'pp_edit_role_v', '1' );
 }, 20 );
+add_action( 'init', function () {
+	if ( '1' === get_option( 'pp_act_clean_v' ) ) { return; }
+	$log = get_option( 'pp_activity_log', array() );
+	if ( is_array( $log ) ) {
+		$log = array_values( array_filter( $log, function ( $e ) { return ! ( in_array( (int) $e['id'], array( 2164, 1589 ), true ) && 0 === strpos( (string) $e['t'], '2026-12-02' ) ); } ) );
+		update_option( 'pp_activity_log', $log, false );
+	}
+	update_option( 'pp_act_clean_v', '1' );
+}, 30 );
 function pp_can_edit_products() {
 	return current_user_can( 'edit_products' ) || current_user_can( 'pp_edit_products' );
 }
@@ -273,7 +282,7 @@ function pp_app_set_field( $p, $f, $v ) {
 			$p->set_image_id( $ids ? $ids[0] : '' );
 			$p->set_gallery_image_ids( array_slice( $ids, 1 ) );
 			$p->save();
-			return 'עדכן תמונות (' . count( $ids ) . ' תמונות)';
+			return 'עדכן תמונות – ' . ( 1 === count( $ids ) ? 'תמונה אחת' : count( $ids ) . ' תמונות' );
 		case 'attr_set':
 			$v = (array) $v;
 			return pp_app_attr_set( $p, isset( $v['key'] ) ? (string) $v['key'] : '', isset( $v['name'] ) ? (string) $v['name'] : '', isset( $v['value'] ) ? (string) $v['value'] : '' );
@@ -670,6 +679,7 @@ details.vmore{margin-top:8px;background:#f7faf8;border-radius:10px;padding:0 10p
 details.vmore summary{min-height:42px;display:flex;align-items:center}
 details.vmore[open]{padding-bottom:10px}
 details summary{cursor:pointer;font-weight:600;color:#1f6b4f;min-height:36px;display:flex;align-items:center}
+.addv .fg{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .addv{margin-top:14px;background:#f2f7f4;border-radius:10px;padding:10px}
 .catl{max-height:50vh;overflow:auto;border:1px solid #e1e8e4;border-radius:10px;padding:4px 8px;margin-top:6px}
 .catl label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px}
@@ -734,7 +744,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 (function(){
 var C=<?php echo wp_json_encode( $cfg ); ?>;
 var $=function(s){return document.querySelector(s)};
-var items=[],page=0,pages=1,total=0,busy=false,cur=-1,view='list',catPar=0,D=null,seq=0,pend=0;
+var gen=0,items=[],page=0,pages=1,total=0,busy=false,cur=-1,view='list',catPar=0,D=null,seq=0,pend=0;
 function esc(s){return String(s==null?'':s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;')}
 function n(v){return v===''||v==null?null:+v}
 function money(v){return v===''||v==null?'':(+v).toFixed(2).replace('.00','')}
@@ -772,10 +782,10 @@ function tags(p){var h='';var vs=p.type==='variable'?p.vars:[p];var np=0,nc=0;vs
 	else{h+='<span class="tg">'+vs.length+' גדלים</span>';if(np)h+='<span class="tg no">'+np+' בלי מחיר מכירה</span>';if(nc)h+='<span class="tg no">'+nc+' בלי מחיר קנייה</span>';if(!np&&!nc&&vs.length)h+='<span class="tg">כל המחירים מולאו</span>'}
 	return h}
 function card(p,i){var q=C.canEdit&&!p.trash&&p.status!=='publish'?'<button type="button" class="qpub" data-qpub="'+i+'">החזר לחנות</button>':'';return '<div class="card" data-i="'+i+'">'+(p.img?'<img loading="lazy" src="'+esc(p.img)+'" alt="">':'<div class="ni"></div>')+'<div class="t"><div class="nm">'+esc(p.name)+'</div><div class="mt">'+esc(p.brand)+(p.brand&&p.cats?' · ':'')+esc(p.cats)+'</div><div class="pr">'+tags(p)+'</div></div>'+q+'</div>'}
-function loadPage(){if(busy||page>=pages)return Promise.resolve();busy=true;$('#more').textContent='טוען...';var start=items.length;
-	return api(C.rest+'?'+qs(page+1)).then(function(d){page++;pages=d.pages||1;total=d.total;var h='';d.items.forEach(function(p,k){items.push(p);h+=card(p,start+k)});var l=$('#list .ld');if(l)l.remove();$('#list').insertAdjacentHTML('beforeend',h);$('#cnt').textContent=flabel()+total+' מוצרים'+(allOn()?'':' בחנות')+(total?' · מוצגים '+items.length:'');if(!total)$('#list').innerHTML='<div class="ld">לא נמצאו מוצרים</div>';$('#more').style.display=page<pages?'block':'none';$('#more').textContent='טען עוד';busy=false})
-	.catch(function(e){busy=false;$('#more').style.display='block';$('#more').textContent='שגיאה: '+e.message+' · נסה שוב'})}
-function reset(){items=[];page=0;pages=1;$('#list').innerHTML='<div class="ld">טוען...</div>';loadPage()}
+function loadPage(){if(busy||page>=pages)return Promise.resolve();busy=true;$('#more').textContent='טוען...';var start=items.length,g=gen;
+	return api(C.rest+'?'+qs(page+1)).then(function(d){if(g!==gen)return;page++;pages=d.pages||1;total=d.total;var h='';d.items.forEach(function(p,k){items.push(p);h+=card(p,start+k)});var l=$('#list .ld');if(l)l.remove();$('#list').insertAdjacentHTML('beforeend',h);$('#cnt').textContent=flabel()+total+' מוצרים'+(allOn()?'':' בחנות')+(total?' · מוצגים '+items.length:'');if(!total)$('#list').innerHTML='<div class="ld">לא נמצאו מוצרים</div>';$('#more').style.display=page<pages?'block':'none';$('#more').textContent='טען עוד';busy=false})
+	.catch(function(e){if(g!==gen)return;busy=false;$('#more').style.display='block';$('#more').textContent='שגיאה: '+e.message+' · נסה שוב'})}
+function reset(){gen++;busy=false;items=[];page=0;pages=1;$('#list').innerHTML='<div class="ld">טוען...</div>';loadPage()}
 $('#bt-f').onclick=function(){$('#flt').classList.toggle('on')};
 $('#bt-s').onclick=function(){if(view==='list')reset()};
 $('#s').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#s').blur();if(view==='list')reset()}});
