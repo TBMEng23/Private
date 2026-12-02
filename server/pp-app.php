@@ -181,13 +181,20 @@ add_action( 'rest_api_init', function () {
 function pp_is_app_login() {
 	$r = isset( $_REQUEST['redirect_to'] ) ? (string) wp_unslash( $_REQUEST['redirect_to'] ) : '';
 	$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
-	return false !== strpos( $r, 'pp-app' ) || false !== strpos( $ua, 'PetPricesApp' );
+	return false !== strpos( $r, 'pp-app' ) || false !== strpos( $ua, 'PetPricesApp' ) || false !== strpos( $ua, '; wv)' );
 }
 function pp_app_logo() {
 	$id = (int) get_theme_mod( 'custom_logo' );
 	$u  = $id ? wp_get_attachment_image_url( $id, 'medium' ) : '';
 	return $u ? $u : (string) get_site_icon_url( 192 );
 }
+add_filter( 'login_redirect', function ( $to, $req, $user ) {
+	if ( $user instanceof WP_User && pp_is_app_login() && $user->has_cap( 'pp_edit_prices' ) ) { return admin_url( 'admin.php?page=pp-app' ); }
+	return $to;
+}, 100, 3 );
+add_filter( 'logout_redirect', function ( $to ) {
+	return pp_is_app_login() ? admin_url( 'admin.php?page=pp-app' ) : $to;
+}, 100 );
 add_filter( 'login_display_language_dropdown', function ( $v ) { return pp_is_app_login() ? false : $v; } );
 add_filter( 'login_headerurl', function ( $u ) { return pp_is_app_login() ? home_url( '/' ) : $u; } );
 add_filter( 'login_headertext', function ( $t ) { return pp_is_app_login() ? 'Pet Products' : $t; } );
