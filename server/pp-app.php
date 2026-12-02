@@ -26,13 +26,13 @@ add_action( 'init', function () {
 	update_option( 'pp_edit_role_v', '1' );
 }, 20 );
 add_action( 'init', function () {
-	if ( '1' === get_option( 'pp_act_clean_v' ) ) { return; }
+	if ( '2' === get_option( 'pp_act_clean_v' ) ) { return; }
 	$log = get_option( 'pp_activity_log', array() );
 	if ( is_array( $log ) ) {
 		$log = array_values( array_filter( $log, function ( $e ) { return ! ( in_array( (int) $e['id'], array( 2164, 1589 ), true ) && 0 === strpos( (string) $e['t'], '2026-12-02' ) ); } ) );
 		update_option( 'pp_activity_log', $log, false );
 	}
-	update_option( 'pp_act_clean_v', '1' );
+	update_option( 'pp_act_clean_v', '2' );
 }, 30 );
 function pp_can_edit_products() {
 	return current_user_can( 'edit_products' ) || current_user_can( 'pp_edit_products' );
@@ -793,7 +793,7 @@ $('#s').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefa
 $('#f-all').onchange=function(){document.body.classList.toggle('all-on',allOn());try{localStorage.setItem('pp_all',allOn()?'1':'0')}catch(e){}if(!allOn())$('#f-st').value='';fillSelects();if(view==='list')reset();else if(view==='brands')showBrands();else if(view==='cats')showCats(catPar)};
 $('#more').onclick=loadPage;
 if('IntersectionObserver' in window){new IntersectionObserver(function(en){if(en[0].isIntersecting&&view==='list'&&!document.body.classList.contains('on-det'))loadPage()},{rootMargin:'400px'}).observe($('#more'))}
-$('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.stopPropagation();var i=+q.dataset.qpub,p=items[i];q.disabled=true;post('field',{f:'status',v:'publish'},p.id).then(function(d){items[i]=d;var c=document.querySelector('.card[data-i="'+i+'"]');if(c)c.outerHTML=card(d,i);toast('הוחזר לחנות ✓')}).catch(function(er){q.disabled=false;toast(er.message,true)});return}
+$('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.stopPropagation();var i=+q.dataset.qpub,p=items[i];ask('להחזיר לחנות את "'+p.name+'"? הוא יוצג באתר ללקוחות.','החזר לחנות').then(function(ok){if(!ok)return;q.disabled=true;post('field',{f:'status',v:'publish'},p.id).then(function(d){items[i]=d;var c=document.querySelector('.card[data-i="'+i+'"]');if(c)c.outerHTML=card(d,i);toast('הוחזר לחנות ✓')}).catch(function(er){q.disabled=false;toast(er.message,true)})});return}
 	var c=e.target.closest('.card');if(c)open(+c.dataset.i,true)};
 /* תצוגות */
 function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help');$('#s').value='';$('#s').placeholder=v==='brands'?'חיפוש מותג...':(v==='cats'?'חיפוש קטגוריה...':'חיפוש מוצר...');
@@ -907,7 +907,7 @@ $('#det').addEventListener('change',function(e){var t=e.target;
 		.catch(function(er){sv.textContent='לא נשמר';toast('לא נשמר: '+er.message,true)});return}
 	if(t.id==='up'){upFiles(t.files);return}
 	if(t.id==='cps'||t.closest('#catp')||t.id==='na-n'||t.id==='na-v'||t.dataset.newattr)return;
-	if(t.dataset.do==='pub'){setField('status',t.checked?'publish':'draft',true,t.checked?'הוחזר לחנות ✓':'הועבר למחסן ✓');return}
+	if(t.dataset.do==='pub'){var on=t.checked;t.checked=!on;ask(on?'להחזיר את המוצר לחנות? הוא יוצג באתר ללקוחות.':'להעביר את המוצר למחסן? הוא יוסר מהאתר, אבל יישאר שמור עם כל הפרטים והמחירים.',on?'החזר לחנות':'העבר למחסן').then(function(ok){if(ok)setField('status',on?'publish':'draft',true,on?'הוחזר לחנות ✓':'הועבר למחסן ✓')});return}
 	if(t.dataset.pf){var v=t.value;if(t.dataset.pf==='brand')v=+v;setField(t.dataset.pf,v,t.dataset.pf==='brand');return}
 	if(t.dataset.attr){setField('attr_set',{key:t.dataset.attr,value:t.value},true);return}
 	if(t.dataset.vf){var vv=t.type==='checkbox'?t.checked:t.value;var f2=t.dataset.vf;post('var_set',{vid:+t.dataset.vid,f:f2,v:vv}).then(function(d){done(d,null,f2!=='sku'&&f2!=='weight')}).catch(fail)}});
