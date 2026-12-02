@@ -49,6 +49,10 @@ jobs:
           git init -q -b pet-prices-apk
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add PetPrices.apk
+          VC=$(grep -oP 'versionCode = \K[0-9]+' ../app/build.gradle.kts)
+          VN=$(grep -oP 'versionName = "\K[^"]+' ../app/build.gradle.kts)
+          printf 'versionCode=%s\nversionName=%s\n' "$VC" "$VN" > version.txt
+          cat version.txt
+          git add PetPrices.apk version.txt
           git commit -q -m "APK ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" pet-prices-apk

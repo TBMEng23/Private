@@ -112,6 +112,14 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl(START);
         }
+        Updater.check(this, true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Updater.resume(this);
+        Updater.check(this, false);
     }
 
     @Override
