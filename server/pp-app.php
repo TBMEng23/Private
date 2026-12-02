@@ -556,6 +556,8 @@ function pp_app_render() {
 		'cl'      => pp_app_terms( 'product_cat' ),
 		'ga'      => $ga,
 		'me'      => $me ? $me->display_name : '',
+		'login'   => $me ? $me->user_login : '',
+		'logout'  => wp_logout_url( admin_url( 'admin.php?page=pp-app' ) ),
 	);
 	$icon = get_site_icon_url( 192 );
 	?><!doctype html>
@@ -719,7 +721,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 </head>
 <body>
 <div class="bar" id="bar">
-	<h1><span>ניהול מוצרים <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-help" type="button">עזרה</button><button class="btn" id="bt-f" type="button">סינון</button><button class="btn" id="bt-back" type="button" style="display:none">→ חזרה</button></span></h1>
+	<h1><span>ניהול מוצרים <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-help" type="button">☰ תפריט</button><button class="btn" id="bt-f" type="button">סינון</button><button class="btn" id="bt-back" type="button" style="display:none">→ חזרה</button></span></h1>
 	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on">מוצרים</button><button type="button" data-v="brands">מותגים</button><button type="button" data-v="cats">קטגוריות</button><button type="button" data-v="hist">היסטוריה</button></div>
 	<div class="srow"><input id="s" type="search" placeholder="חיפוש מוצר..." enterkeyhint="search"><button class="btn" id="bt-s" type="button">חפש</button></div>
 	<label class="sw"><input type="checkbox" id="f-all"><span>הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
@@ -807,7 +809,7 @@ function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h
 	list.forEach(function(c){var hk=!q&&(kids[c[0]]||[]).some(function(k){return cnt(k)>0});h+=tile((hk?'data-ck':'data-c')+'="'+c[0]+'"',c,c[1]+(hk?' ›':''))});
 	$('#vw').innerHTML=top+'<div class="grid">'+(h||'<div class="ld">לא נמצא</div>')+'</div>'}
 function loadHist(){$('#vw').innerHTML='<div class="ld">טוען...</div>';api(C.base+'activity').then(function(l){if(view!=='hist')return;$('#vw').innerHTML='<div class="box"><h3>כל השינויים במוצרים (האחרונים למעלה)</h3>'+(l.length?l.map(function(e){return '<div class="hr"><div class="hm">'+esc(fmtT(e.t))+(e.u?' · '+esc(e.u):'')+'</div><a href="#" data-open="'+e.id+'">'+esc(e.n||('מוצר '+e.id))+'</a><div>'+esc(e.x)+'</div></div>'}).join(''):'<div class="mut">אין עדיין שינויים</div>')+'</div>'}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
-function showHelp(){$('#vw').innerHTML='<div class="box help">'+
+function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#vw').innerHTML='<div class="box"><h3>משתמש</h3><div>מחובר כ: <b>'+esc(C.me)+'</b>'+(C.login&&C.login!==C.me?' ('+esc(C.login)+')':'')+'</div><button type="button" class="btn full" id="bt-out">החלפת משתמש / התנתקות</button></div>'+'<div class="box"><h3>עדכוני אפליקציה</h3>'+(app?'<div>גרסה מותקנת: <b>'+esc(app)+'</b></div><button type="button" class="btn pri full" id="bt-upd">בדיקת עדכונים</button><div class="mut">האפליקציה בודקת עדכון גם בכל פתיחה, ושואלת לפני התקנה.</div>':'<div class="mut">בדיקת עדכונים זמינה באפליקציה לאנדרואיד.</div>')+'</div>'+'<div class="box help"><h3 style="margin-top:0">עזרה</h3>'+
 	'<h3>מה יש באפליקציה</h3><ul><li><b>מוצרים</b> – כל המוצרים, עם חיפוש וסינון.</li><li><b>מותגים / קטגוריות</b> – כניסה לפי מותג או לפי קטגוריה.</li><li><b>היסטוריה</b> – כל שינוי שנעשה: מה, מתי ומי. לחיצה על שם מוצר פותחת אותו.</li></ul>'+
 	'<h3>חנות ומחסן</h3><p><b>בחנות</b> = המוצר מוצג באתר ללקוחות. <b>במחסן</b> = המוצר שמור אבל לא מוצג באתר.</p><p>כברירת מחדל רואים רק מוצרים ומותגים שבחנות. כדי לראות גם את מה שבמחסן – הדלק את המתג <b>"הצג גם מוצרים שבמחסן"</b>. ליד כל מוצר שבמחסן יש כפתור <b>"החזר לחנות"</b>.</p><p>בתוך מוצר, המתג למעלה מעביר בין <b>בחנות</b> ל<b>במחסן</b>.</p>'+
 	'<h3>מחירים</h3><p>מזינים <b>מחיר קנייה</b> ו<b>מחיר מכירה באתר</b> לכל מוצר, ובמוצר עם גדלים – לכל גודל. הרווח מחושב מיד. כל מחיר נשמר באתר ברגע שיוצאים מהשדה, ונרשם כ"הוזן ידנית" עם השם והשעה.</p>'+
@@ -817,7 +819,7 @@ function showHelp(){$('#vw').innerHTML='<div class="box help">'+
 	'</div>'}
 $('#tabs').onclick=function(e){var b=e.target.closest('button');if(!b)return;var v=b.dataset.v;if(v==='list'){$('#f-brand').value='';$('#f-cat').value='';if(view!=='list')setView('list');reset()}else{if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#'+v);setView(v)}};
 $('#bt-help').onclick=function(){if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#help');setView('help')};
-$('#vw').onclick=function(e){var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
+$('#vw').onclick=function(e){if(e.target.closest('#bt-out')){ask('להתנתק? אחרי ההתנתקות יופיע מסך כניסה, ושם אפשר להיכנס עם משתמש אחר.','התנתק').then(function(ok){if(ok){flush();setTimeout(function(){location.href=C.logout},300)}});return}if(e.target.closest('#bt-upd')){try{PPApp.checkUpdate();toast('בודק עדכונים...')}catch(er){toast('לא ניתן לבדוק עדכונים',true)}return}var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
 	var t=e.target.closest('[data-b],[data-c],[data-ck],[data-up]');if(!t)return;
 	if(t.dataset.up!=null){showCats(+t.dataset.up);window.scrollTo(0,0);return}
 	if(t.dataset.ck){$('#s').value='';showCats(+t.dataset.ck);window.scrollTo(0,0);return}
