@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -77,6 +78,23 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
+        // גשר לדף: גרסת האפליקציה ובדיקת עדכונים ידנית (מסך "תפריט")
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public String version() {
+                try {
+                    return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                } catch (Exception e) {
+                    return "";
+                }
+            }
+
+            @JavascriptInterface
+            public void checkUpdate() {
+                runOnUiThread(() -> Updater.check(MainActivity.this, web, true));
+            }
+        }, "PPApp");
+
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -132,7 +150,7 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl(START);
         }
-        if (state == null) Updater.check(this, web);
+        if (state == null) Updater.check(this, web, false);
     }
 
     @Override

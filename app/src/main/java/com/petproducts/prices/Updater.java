@@ -37,8 +37,11 @@ final class Updater {
      * בודק עדכון רק בפתיחת האפליקציה. אם יש – מוריד ברקע ושואל אם להתקין.
      * לפני ההתקנה שומר את השדה הפתוח באתר ומחכה שכל השמירות יסתיימו.
      */
-    static void check(final Activity a, final android.webkit.WebView web) {
-        if (busy) return;
+    static void check(final Activity a, final android.webkit.WebView web, final boolean manual) {
+        if (busy) {
+            if (manual) Toast.makeText(a, "בודק עדכונים...", Toast.LENGTH_SHORT).show();
+            return;
+        }
         busy = true;
         new Thread(() -> {
             try {
@@ -60,9 +63,13 @@ final class Updater {
                     download(BASE + "PetPrices.apk?t=" + System.currentTimeMillis(), f);
                     final String vn = name;
                     a.runOnUiThread(() -> ask(a, web, f, vn));
+                } else if (manual) {
+                    final String cn = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+                    a.runOnUiThread(() -> Toast.makeText(a, "האפליקציה מעודכנת (גרסה " + cn + ")", Toast.LENGTH_LONG).show());
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // אין חיבור / אין קובץ גרסה – ננסה בפתיחה הבאה
+                if (manual) a.runOnUiThread(() -> Toast.makeText(a, "לא ניתן לבדוק עדכונים כרגע – בדוק חיבור לאינטרנט", Toast.LENGTH_LONG).show());
             }
             busy = false;
         }).start();
