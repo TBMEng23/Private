@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -25,6 +26,8 @@ public class MainActivity extends Activity {
     private static final String START = "https://petproducts.co.il/wp-admin/admin.php?page=pp-app";
 
     private WebView web;
+    private ValueCallback<Uri[]> fileCb;
+    private static final int PICK = 77;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -74,7 +77,24 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("image/*");
+                    i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    startActivityForResult(Intent.createChooser(i, "בחירת תמונה"), PICK);
+                } catch (Exception e) {
+                    fileCb = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
@@ -112,14 +132,31 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl(START);
         }
-        Updater.check(this, true);
+        if (state == null) Updater.check(this, web);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != PICK || fileCb == null) return;
+        Uri[] out = null;
+        if (res == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount();
+                out = new Uri[n];
+                for (int k = 0; k < n; k++) out[k] = data.getClipData().getItemAt(k).getUri();
+            } else if (data.getData() != null) {
+                out = new Uri[]{data.getData()};
+            }
+        }
+        fileCb.onReceiveValue(out);
+        fileCb = null;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         Updater.resume(this);
-        Updater.check(this, false);
     }
 
     @Override

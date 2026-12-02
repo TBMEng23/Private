@@ -27,19 +27,18 @@ import java.net.URL;
 final class Updater {
 
     private static final String BASE = "https://raw.githubusercontent.com/TBMEng23/Private/pet-prices-apk/";
-    private static final long CHECK_EVERY_MS = 3L * 60 * 60 * 1000; // כל 3 שעות לכל היותר
 
     static File pending;
     private static volatile boolean busy;
 
     private Updater() {}
 
-    static void check(final Activity a, boolean force) {
+    /**
+     * בודק עדכון רק בפתיחת האפליקציה. אם יש – מוריד ברקע ושואל אם להתקין.
+     * לפני ההתקנה שומר את השדה הפתוח באתר ומחכה שכל השמירות יסתיימו.
+     */
+    static void check(final Activity a, final android.webkit.WebView web) {
         if (busy) return;
-        final android.content.SharedPreferences sp = a.getSharedPreferences("upd", Context.MODE_PRIVATE);
-        long now = System.currentTimeMillis();
-        if (!force && now - sp.getLong("last", 0) < CHECK_EVERY_MS) return;
-        sp.edit().putLong("last", now).apply();
         busy = true;
         new Thread(() -> {
             try {
@@ -54,19 +53,44 @@ final class Updater {
                 long cur = Build.VERSION.SDK_INT >= 28
                         ? a.getPackageManager().getPackageInfo(a.getPackageName(), 0).getLongVersionCode()
                         : a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
-                if (code <= cur) { busy = false; return; }
-                final String vn = name;
-                a.runOnUiThread(() -> Toast.makeText(a, "מוריד עדכון לגרסה " + vn + "...", Toast.LENGTH_SHORT).show());
-                File dir = new File(a.getCacheDir(), "updates");
-                dir.mkdirs();
-                File f = new File(dir, "PetPrices-update.apk");
-                download(BASE + "PetPrices.apk?t=" + System.currentTimeMillis(), f);
-                a.runOnUiThread(() -> install(a, f));
+                if (code > cur) {
+                    File dir = new File(a.getCacheDir(), "updates");
+                    dir.mkdirs();
+                    final File f = new File(dir, "PetPrices-update.apk");
+                    download(BASE + "PetPrices.apk?t=" + System.currentTimeMillis(), f);
+                    final String vn = name;
+                    a.runOnUiThread(() -> ask(a, web, f, vn));
+                }
             } catch (Exception ignored) {
-                // אין חיבור / אין קובץ גרסה – ננסה בפעם הבאה
+                // אין חיבור / אין קובץ גרסה – ננסה בפתיחה הבאה
             }
             busy = false;
         }).start();
+    }
+
+    private static void ask(final Activity a, final android.webkit.WebView web, final File f, String vn) {
+        if (a.isFinishing()) return;
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("עדכון לאפליקציה")
+                .setMessage("גרסה " + vn + " מוכנה להתקנה.\nכל מה שהזנת נשמר באתר ולא יימחק.\nלהתקין עכשיו?")
+                .setPositiveButton("התקן עכשיו", (d, w) -> flushThenInstall(a, web, f, 0))
+                .setNegativeButton("אחר כך", null)
+                .show();
+    }
+
+    /** שומר שדה פתוח באתר, מחכה שאין שמירות בדרך (עד 20 שניות), ואז מתקין. */
+    private static void flushThenInstall(final Activity a, final android.webkit.WebView web, final File f, final int tries) {
+        if (web == null) { install(a, f); return; }
+        web.evaluateJavascript("(window.ppFlush?window.ppFlush():0)", res -> {
+            int pend = 0;
+            try { pend = (int) Double.parseDouble(res == null || "null".equals(res) ? "0" : res); } catch (Exception ignored) {}
+            if (pend > 0 && tries < 28) {
+                if (tries == 0) Toast.makeText(a, "שומר שינויים לפני העדכון...", Toast.LENGTH_SHORT).show();
+                web.postDelayed(() -> flushThenInstall(a, web, f, tries + 1), 700);
+            } else {
+                web.postDelayed(() -> install(a, f), 400);
+            }
+        });
     }
 
     /** נקרא ב-onResume: אם המשתמש חזר מהגדרת "התקנת אפליקציות לא מוכרות" – ממשיכים להתקנה. */
