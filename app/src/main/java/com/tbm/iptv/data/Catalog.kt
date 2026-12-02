@@ -324,6 +324,13 @@ object Catalog {
             base = all.filter { e ->
                 val gk = "$k|${e.group}"
                 if (e.key in itemExc || gk in exc) return@filter false
+                // Plex: אם ההורה הפעיל אותו לפרופיל הזה – כל התוכן שלו מוצג (חוץ ממה שסווג מעל הגיל).
+                // חייב להיבדק לפני הסינון לפי שם קטגוריה: "Plex · סרטים" הוא לא שם של קטגוריית ילדים, וכל התוכן נזרק
+                if (e.group.startsWith("Plex · ")) {
+                    if (!plexHere || isAdultItem(e)) return@filter false
+                    KidsFilter.cachedAge(e.key)?.let { a -> if (a > prof.age) return@filter false }
+                    return@filter !KidsFilter.blocked(e.name, prof.age)
+                }
                 // סינון מהיר ברמת הקטגוריה (נשמר לכל קטגוריה) – לפני בדיקות השם לכל פריט, שהן היקרות
                 val chosen0 = e.key in ki || gk in inc
                 if (pick && !chosen0) return@filter false
@@ -334,8 +341,6 @@ object Catalog {
                 // סיווג גיל ידוע (TMDB) מעל גיל הפרופיל – לא מציגים בכלל
                 KidsFilter.cachedAge(e.key)?.let { a -> if (a > prof.age) return@filter false }
                 if (KidsFilter.blocked(e.name, prof.age)) return@filter false
-                // Plex: אם ההורה הפעיל אותו לפרופיל הזה – כל התוכן שלו מוצג (חוץ ממה שסווג מעל הגיל)
-                if (e.group.startsWith("Plex · ")) return@filter plexHere
                 if (lang && !KidsFilter.langOk(e)) return@filter false
                 val chosen = e.key in ki || gk in inc
                 val groupKids = autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) }
