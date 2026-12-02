@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setSupportMultipleWindows(false);
+        s.setUserAgentString(s.getUserAgentString() + " PetPricesApp");
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);

@@ -22,6 +22,12 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Site logo for app icon
+        run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          curl -fsSL -A "Mozilla/5.0" -o app/src/main/res/drawable-nodpi/ic_logo.png https://petproducts.co.il/wp-content/uploads/2026/11/pet-products-icon.png
+          file app/src/main/res/drawable-nodpi/ic_logo.png
+
       - name: Signing key
         env:
           TBM_KS_B64: ${{ secrets.TBM_KS_B64 }}

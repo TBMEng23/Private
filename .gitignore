@@ -3,3 +3,4 @@ build/
 app/build/
 *.jks
 local.properties
+app/src/main/res/drawable-nodpi/ic_logo.png
