@@ -177,6 +177,70 @@ add_action( 'rest_api_init', function () {
 	) );
 } );
 
+/* ---- מסך כניסה מעוצב לאפליקציה (wp-login.php כשנכנסים מהאפליקציה) ---- */
+function pp_is_app_login() {
+	$r = isset( $_REQUEST['redirect_to'] ) ? (string) wp_unslash( $_REQUEST['redirect_to'] ) : '';
+	$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+	return false !== strpos( $r, 'pp-app' ) || false !== strpos( $ua, 'PetPricesApp' );
+}
+function pp_app_logo() {
+	$id = (int) get_theme_mod( 'custom_logo' );
+	$u  = $id ? wp_get_attachment_image_url( $id, 'medium' ) : '';
+	return $u ? $u : (string) get_site_icon_url( 192 );
+}
+add_filter( 'login_display_language_dropdown', function ( $v ) { return pp_is_app_login() ? false : $v; } );
+add_filter( 'login_headerurl', function ( $u ) { return pp_is_app_login() ? home_url( '/' ) : $u; } );
+add_filter( 'login_headertext', function ( $t ) { return pp_is_app_login() ? 'Pet Products' : $t; } );
+add_filter( 'login_body_class', function ( $c ) { if ( pp_is_app_login() ) { $c[] = 'pp-app-login'; } return $c; } );
+add_filter( 'login_message', function ( $m ) {
+	if ( ! pp_is_app_login() ) { return $m; }
+	return '<div class="pp-lh"><h2>ניהול מוצרים ומחירים</h2><p>כניסה לצוות Pet Products</p></div>';
+} );
+add_action( 'login_enqueue_scripts', function () {
+	if ( ! pp_is_app_login() ) { return; }
+	$logo = pp_app_logo();
+	?>
+<meta name="theme-color" content="#1f6b4f">
+<style>
+body.pp-app-login{background:linear-gradient(180deg,#1f6b4f 0,#1f6b4f 230px,#f4f6f5 230px);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+body.pp-app-login #login{width:100%;max-width:400px;padding:36px 18px 24px;box-sizing:border-box}
+body.pp-app-login h1 a{background:#fff url(<?php echo esc_url( $logo ); ?>) center/contain no-repeat;background-origin:content-box;padding:14px;box-sizing:border-box;width:200px;height:120px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.18);margin:0 auto 18px}
+body.pp-app-login .pp-lh{text-align:center;color:#fff;margin:0 0 18px}
+body.pp-app-login .pp-lh h2{font-size:22px;font-weight:700;margin:0 0 4px;color:#fff}
+body.pp-app-login .pp-lh p{font-size:15px;margin:0;opacity:.9}
+body.pp-app-login .message,body.pp-app-login .notice-info,body.pp-app-login #backtoblog,body.pp-app-login .privacy-policy-page-link,body.pp-app-login .language-switcher,body.pp-app-login .forgetmenot{display:none!important}
+body.pp-app-login #login_error,body.pp-app-login .notice-error{border:0;border-radius:12px;background:#fde8e6;color:#b42318;box-shadow:none;margin:0 0 12px;font-size:15px}
+body.pp-app-login #loginform{border:0;border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.10);padding:24px 20px 22px;margin-top:0}
+body.pp-app-login #loginform label{font-size:15px;font-weight:600;color:#1d2b25}
+body.pp-app-login #loginform input[type=text],body.pp-app-login #loginform input[type=password]{font-size:18px;min-height:52px;border:1px solid #cfd8d3;border-radius:12px;padding:8px 14px;margin:6px 0 16px;background:#fbfcfb;box-shadow:none}
+body.pp-app-login #loginform input:focus{border-color:#1f6b4f;box-shadow:0 0 0 2px rgba(31,107,79,.25)}
+body.pp-app-login .wp-pwd .button.wp-hide-pw{height:52px;width:52px;margin-top:6px;color:#1f6b4f}
+body.pp-app-login .wp-pwd .button.wp-hide-pw .dashicons{color:#1f6b4f}
+body.pp-app-login .submit{display:block;float:none;margin-top:6px}
+body.pp-app-login #wp-submit{float:none;width:100%;height:54px;font-size:18px;font-weight:700;border:0;border-radius:12px;background:#1f6b4f;box-shadow:none;text-shadow:none}
+body.pp-app-login #wp-submit:hover,body.pp-app-login #wp-submit:focus{background:#185a42}
+body.pp-app-login #nav{text-align:center;margin:18px 0 0;padding:0}
+body.pp-app-login #nav a{color:#1f6b4f;font-size:15px;text-decoration:none}
+body.pp-app-login .pp-foot{text-align:center;color:#6b7a72;font-size:13px;margin-top:18px}
+</style>
+	<?php
+} );
+add_action( 'login_footer', function () {
+	if ( ! pp_is_app_login() ) { return; }
+	?>
+<div class="pp-foot">Pet Products · petproducts.co.il</div>
+<script>
+(function(){
+	var r=document.getElementById('rememberme');if(r)r.checked=true;
+	var u=document.getElementById('user_login');if(u){u.setAttribute('autocapitalize','none');u.setAttribute('autocorrect','off');var lu=document.querySelector('label[for=user_login]');if(lu)lu.textContent='שם משתמש';}
+	var lp=document.querySelector('label[for=user_pass]');if(lp)lp.textContent='סיסמה';
+	var b=document.getElementById('wp-submit');if(b)b.value='כניסה';
+	var n=document.querySelector('#nav a');if(n)n.textContent='שכחת סיסמה?';
+})();
+</script>
+	<?php
+} );
+
 /* ---- נתוני מוצר מלאים ---- */
 function pp_app_item_data( $p ) {
 	$id   = $p->get_id();
