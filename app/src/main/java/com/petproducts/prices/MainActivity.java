@@ -5,7 +5,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.os.Build;
 import android.view.View;
+import android.view.WindowInsets;
+import android.widget.LinearLayout;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -28,7 +32,36 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         web = new WebView(this);
         web.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        setContentView(web);
+
+        // מרווח לשורת הסטטוס למעלה ולכפתורי הניווט / המקלדת למטה (Android 15 מצייר מתחתיהם)
+        final LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+        final View top = new View(this);
+        top.setBackgroundColor(Color.parseColor("#1F6B4F"));
+        final View bottom = new View(this);
+        bottom.setBackgroundColor(Color.WHITE);
+        root.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
+        root.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(bottom, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int t, b;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sb = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = in.getInsets(WindowInsets.Type.ime());
+                t = sb.top;
+                b = Math.max(sb.bottom, ime.bottom);
+            } else {
+                t = in.getSystemWindowInsetTop();
+                b = in.getSystemWindowInsetBottom();
+            }
+            top.getLayoutParams().height = t;
+            bottom.getLayoutParams().height = b;
+            top.requestLayout();
+            bottom.requestLayout();
+            return in;
+        });
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
