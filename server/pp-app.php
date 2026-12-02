@@ -26,17 +26,17 @@ add_action( 'init', function () {
 	update_option( 'pp_edit_role_v', '1' );
 }, 20 );
 add_action( 'init', function () {
-	if ( '3' === get_option( 'pp_act_clean_v' ) ) { return; }
+	if ( '4' === get_option( 'pp_act_clean_v' ) ) { return; }
 	$nt = get_option( 'pp_notes', array() );
 	if ( is_array( $nt ) ) {
 		update_option( 'pp_notes', array_values( array_filter( $nt, function ( $e ) { return 0 !== strpos( (string) $e['x'], 'בדיקה:' ); } ) ), false );
 	}
 	$log = get_option( 'pp_activity_log', array() );
 	if ( is_array( $log ) ) {
-		$log = array_values( array_filter( $log, function ( $e ) { return ! ( in_array( (int) $e['id'], array( 2164, 1589 ), true ) && 0 === strpos( (string) $e['t'], '2026-12-02' ) ); } ) );
+		$log = array_values( array_filter( $log, function ( $e ) { return ! ( in_array( (int) $e['id'], array( 2164, 1589, 5044 ), true ) && 0 === strpos( (string) $e['t'], '2026-12-02' ) ); } ) );
 		update_option( 'pp_activity_log', $log, false );
 	}
-	update_option( 'pp_act_clean_v', '3' );
+	update_option( 'pp_act_clean_v', '4' );
 }, 30 );
 function pp_can_edit_products() {
 	return current_user_can( 'edit_products' ) || current_user_can( 'pp_edit_products' );
