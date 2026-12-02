@@ -115,6 +115,64 @@ function pp_app_activity( $r ) {
 	return array_slice( $log, 0, $id ? 60 : 400 );
 }
 
+/* ---- הערות לעדכון (מלל חופשי לכל מוצר) ---- */
+function pp_notes_get() {
+	$n = get_option( 'pp_notes', array() );
+	return is_array( $n ) ? $n : array();
+}
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'pp/v1', '/notes', array(
+		array(
+			'methods'             => 'GET',
+			'permission_callback' => function () { return pp_can_prices(); },
+			'callback'            => function ( $r ) {
+				$id   = (int) $r['id'];
+				$open = ! empty( $r['open'] );
+				$out  = array();
+				foreach ( array_reverse( pp_notes_get() ) as $e ) {
+					if ( $id && (int) $e['id'] !== $id ) { continue; }
+					if ( $open && ! empty( $e['done'] ) ) { continue; }
+					$out[] = $e;
+				}
+				return array_slice( $out, 0, 500 );
+			},
+		),
+		array(
+			'methods'             => 'POST',
+			'permission_callback' => function () { return pp_can_prices(); },
+			'callback'            => function ( $r ) {
+				$notes = pp_notes_get();
+				$u     = wp_get_current_user();
+				if ( ! empty( $r['nid'] ) ) {
+					foreach ( $notes as $k => $e ) {
+						if ( (int) $e['nid'] === (int) $r['nid'] ) {
+							$notes[ $k ]['done'] = ! empty( $r['done'] );
+							$notes[ $k ]['by']   = $u ? $u->display_name : '';
+							$notes[ $k ]['dt']   = current_time( 'mysql' );
+							update_option( 'pp_notes', $notes, false );
+							pp_act( (int) $e['id'], $e['n'], ( ! empty( $r['done'] ) ? 'סימן הערה כטופלה: ' : 'פתח מחדש הערה: ' ) . wp_html_excerpt( $e['x'], 80, '…' ) );
+							return $notes[ $k ];
+						}
+					}
+					return new WP_Error( 'pp_bad', 'ההערה לא נמצאה', array( 'status' => 404 ) );
+				}
+				$id = (int) $r['id'];
+				$x  = trim( sanitize_textarea_field( (string) $r['x'] ) );
+				$p  = wc_get_product( $id );
+				if ( ! $p || '' === $x ) { return new WP_Error( 'pp_bad', 'יש לכתוב הערה', array( 'status' => 400 ) ); }
+				$nid     = (int) get_option( 'pp_notes_seq', 0 ) + 1;
+				update_option( 'pp_notes_seq', $nid, false );
+				$e       = array( 'nid' => $nid, 'id' => $id, 'n' => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ), 't' => current_time( 'mysql' ), 'u' => $u ? $u->display_name : '', 'x' => $x, 'done' => false );
+				$notes[] = $e;
+				if ( count( $notes ) > 3000 ) { $notes = array_slice( $notes, -3000 ); }
+				update_option( 'pp_notes', $notes, false );
+				pp_act( $id, $e['n'], 'כתב הערה לעדכון: ' . wp_html_excerpt( $x, 120, '…' ) );
+				return $e;
+			},
+		),
+	) );
+} );
+
 /* ---- נתוני מוצר מלאים ---- */
 function pp_app_item_data( $p ) {
 	$id   = $p->get_id();
@@ -697,6 +755,11 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .txt img{max-width:100%;height:auto}
 .hr{border-bottom:1px solid #eef2f0;padding:8px 0;font-size:14px}
 .hr:last-child{border-bottom:0}
+.nx{white-space:pre-wrap;margin:2px 0}
+.nbt{min-height:36px;padding:6px 12px;font-size:13px;margin-top:4px}
+.ndone{opacity:.6}
+.nopen{color:#b42318}
+#note-x{margin-top:8px}
 .hm{font-size:12px;color:#6b7a72}
 .hr a{font-weight:600}
 .help h3{margin-top:14px}
@@ -809,17 +872,19 @@ function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h
 	list.forEach(function(c){var hk=!q&&(kids[c[0]]||[]).some(function(k){return cnt(k)>0});h+=tile((hk?'data-ck':'data-c')+'="'+c[0]+'"',c,c[1]+(hk?' ›':''))});
 	$('#vw').innerHTML=top+'<div class="grid">'+(h||'<div class="ld">לא נמצא</div>')+'</div>'}
 function loadHist(){$('#vw').innerHTML='<div class="ld">טוען...</div>';api(C.base+'activity').then(function(l){if(view!=='hist')return;$('#vw').innerHTML='<div class="box"><h3>כל השינויים במוצרים (האחרונים למעלה)</h3>'+(l.length?l.map(function(e){return '<div class="hr"><div class="hm">'+esc(fmtT(e.t))+(e.u?' · '+esc(e.u):'')+'</div><a href="#" data-open="'+e.id+'">'+esc(e.n||('מוצר '+e.id))+'</a><div>'+esc(e.x)+'</div></div>'}).join(''):'<div class="mut">אין עדיין שינויים</div>')+'</div>'}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
-function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#vw').innerHTML='<div class="box"><h3>משתמש</h3><div>מחובר כ: <b>'+esc(C.me)+'</b>'+(C.login&&C.login!==C.me?' ('+esc(C.login)+')':'')+'</div><button type="button" class="btn full" id="bt-out">החלפת משתמש / התנתקות</button></div>'+'<div class="box"><h3>עדכוני אפליקציה</h3>'+(app?'<div>גרסה מותקנת: <b>'+esc(app)+'</b></div><button type="button" class="btn pri full" id="bt-upd">בדיקת עדכונים</button><div class="mut">האפליקציה בודקת עדכון גם בכל פתיחה, ושואלת לפני התקנה.</div>':'<div class="mut">בדיקת עדכונים זמינה באפליקציה לאנדרואיד.</div>')+'</div>'+'<div class="box help"><h3 style="margin-top:0">עזרה</h3>'+
+function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#vw').innerHTML='<div class="box"><h3>משתמש</h3><div>מחובר כ: <b>'+esc(C.me)+'</b>'+(C.login&&C.login!==C.me?' ('+esc(C.login)+')':'')+'</div><button type="button" class="btn full" id="bt-out">החלפת משתמש / התנתקות</button></div>'+'<div class="box"><h3>עדכוני אפליקציה</h3>'+(app?'<div>גרסה מותקנת: <b>'+esc(app)+'</b></div><button type="button" class="btn pri full" id="bt-upd">בדיקת עדכונים</button><div class="mut">האפליקציה בודקת עדכון גם בכל פתיחה, ושואלת לפני התקנה.</div>':'<div class="mut">בדיקת עדכונים זמינה באפליקציה לאנדרואיד.</div>')+'</div>'+'<div class="box" id="nall"><h3>הערות לעדכון שפתוחות</h3><div class="nl"><div class="mut">טוען...</div></div></div>'+
+	'<div class="box help"><h3 style="margin-top:0">עזרה</h3>'+
 	'<h3>מה יש באפליקציה</h3><ul><li><b>מוצרים</b> – כל המוצרים, עם חיפוש וסינון.</li><li><b>מותגים / קטגוריות</b> – כניסה לפי מותג או לפי קטגוריה.</li><li><b>היסטוריה</b> – כל שינוי שנעשה: מה, מתי ומי. לחיצה על שם מוצר פותחת אותו.</li></ul>'+
 	'<h3>חנות ומחסן</h3><p><b>בחנות</b> = המוצר מוצג באתר ללקוחות. <b>במחסן</b> = המוצר שמור אבל לא מוצג באתר.</p><p>כברירת מחדל רואים רק מוצרים ומותגים שבחנות. כדי לראות גם את מה שבמחסן – הדלק את המתג <b>"הצג גם מוצרים שבמחסן"</b>. ליד כל מוצר שבמחסן יש כפתור <b>"החזר לחנות"</b>.</p><p>בתוך מוצר, המתג למעלה מעביר בין <b>בחנות</b> ל<b>במחסן</b>.</p>'+
 	'<h3>מחירים</h3><p>מזינים <b>מחיר קנייה</b> ו<b>מחיר מכירה באתר</b> לכל מוצר, ובמוצר עם גדלים – לכל גודל. הרווח מחושב מיד. כל מחיר נשמר באתר ברגע שיוצאים מהשדה, ונרשם כ"הוזן ידנית" עם השם והשעה.</p>'+
 	'<h3>עריכת מוצר</h3><ul><li><b>תמונות</b> – "הוספת תמונה" מהטלפון או מהמצלמה, "קבע כראשית", "הסר".</li><li><b>שם, מותג, קטגוריות, מק״ט, ברקוד, משקל, מלאי</b>.</li><li><b>גדלים / סוגים</b> (משקל, מידה, צבע) – "עריכת הגודל" בכל גודל: שינוי השם (למשל 2 ק״ג), מק״ט, משקל, מלאי, תמונה, השבתה או מחיקה. למטה – "הוספת גודל / סוג". אחרי הוספה מזינים לו מחיר.</li><li><b>מאפיינים</b> – טעם, צבע, גיל וכו׳. כמה ערכים מפרידים בפסיק.</li><li><b>תיאור קצר ותיאור מלא</b>.</li><li><b>מחיקת מוצר</b> – מעבירה לפח. אפשר לשחזר מתוך המוצר. כדי רק להסתיר – מעבירים למחסן.</li></ul>'+
+	'<h3>הערות לעדכון</h3><p>בכל מוצר יש תיבת <b>"הערות לעדכון"</b>. כותבים שם כל דבר שצריך לתקן או להוסיף – במלל חופשי, אפשר גם בערבית – ולוחצים "שליחת הערה". ההערות מגיעות אלינו, וכל ההערות הפתוחות מופיעות כאן בתפריט. כשהטיפול הסתיים מסמנים "טופל ✓".</p>'+
 	'<h3>שמירה</h3><p>כל שינוי נשמר מיד כשיוצאים מהשדה – מופיע "נשמר ✓". אין כפתור שמירה ואין מה לאבד. אם מופיעה הודעה אדומה – השינוי לא נשמר, ונסה שוב.</p>'+
 	'<h3>עדכוני אפליקציה</h3><p>כשיש גרסה חדשה האפליקציה שואלת אם להתקין. לפני ההתקנה כל מה שהוזן כבר שמור באתר, כך ששום דבר לא נמחק.</p>'+
-	'</div>'}
+	'</div>';api(C.base+'notes?open=1').then(function(l){var b=document.querySelector('#nall .nl');if(b)b.innerHTML=l.length?l.map(function(x){return noteRow(x,true)}).join(''):'<div class="mut">אין הערות פתוחות</div>'}).catch(function(){})}
 $('#tabs').onclick=function(e){var b=e.target.closest('button');if(!b)return;var v=b.dataset.v;if(v==='list'){$('#f-brand').value='';$('#f-cat').value='';if(view!=='list')setView('list');reset()}else{if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#'+v);setView(v)}};
 $('#bt-help').onclick=function(){if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#help');setView('help')};
-$('#vw').onclick=function(e){if(e.target.closest('#bt-out')){ask('להתנתק? אחרי ההתנתקות יופיע מסך כניסה, ושם אפשר להיכנס עם משתמש אחר.','התנתק').then(function(ok){if(ok){flush();setTimeout(function(){location.href=C.logout},300)}});return}if(e.target.closest('#bt-upd')){try{PPApp.checkUpdate();toast('בודק עדכונים...')}catch(er){toast('לא ניתן לבדוק עדכונים',true)}return}var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
+$('#vw').onclick=function(e){var nb=e.target.closest('[data-nid]');if(nb){noteDone(nb);return}if(e.target.closest('#bt-out')){ask('להתנתק? אחרי ההתנתקות יופיע מסך כניסה, ושם אפשר להיכנס עם משתמש אחר.','התנתק').then(function(ok){if(ok){flush();setTimeout(function(){location.href=C.logout},300)}});return}if(e.target.closest('#bt-upd')){try{PPApp.checkUpdate();toast('בודק עדכונים...')}catch(er){toast('לא ניתן לבדוק עדכונים',true)}return}var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
 	var t=e.target.closest('[data-b],[data-c],[data-ck],[data-up]');if(!t)return;
 	if(t.dataset.up!=null){showCats(+t.dataset.up);window.scrollTo(0,0);return}
 	if(t.dataset.ck){$('#s').value='';showCats(+t.dataset.ck);window.scrollTo(0,0);return}
@@ -883,9 +948,13 @@ function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
 	h+='</div>';
 	h+='<div class="box"><h3>תיאור קצר</h3>'+(E?'<textarea data-pf="short" rows="5">'+esc(d.short_raw)+'</textarea>':'<div class="txt">'+d.short+'</div>')+'</div>';
 	h+='<div class="box"><details data-k="desc"><summary>תיאור מלא</summary>'+(E?'<div class="mut">עריכה מתקדמת (קוד HTML). מתחת – איך שזה נראה באתר.</div><textarea data-pf="desc" rows="14" class="code">'+esc(d.desc_raw)+'</textarea>':'')+'<div class="txt">'+d.desc+'</div></details></div>';
+	h+='<div class="box" id="nbox"><h3>הערות לעדכון</h3><div class="mut" style="margin-top:0">כאן כותבים כל מה שצריך לעדכן או להוסיף למוצר, במלל חופשי (אפשר גם בערבית). ההערה מגיעה אלינו לטיפול.</div><textarea id="note-x" rows="3" dir="auto" placeholder="למשל: יש גם גודל 15 ק״ג / التعبئة الجديدة 2 كغ"></textarea><button type="button" class="btn pri full" data-do="note">שליחת הערה</button><div class="nl"></div></div>';
 	h+='<div class="box"><details id="phist" data-k="hist"><summary>היסטוריית שינויים במוצר</summary><div class="hl"><div class="mut">טוען...</div></div></details></div>';
 	if(E)h+='<div class="box"><button type="button" class="btn red full" data-do="trash">מחיקת המוצר</button><div class="mut">המוצר יעבור לפח, ואפשר לשחזר אותו. כדי רק להסתיר אותו מהאתר – העבר אותו למחסן במתג למעלה.</div></div>';
-	$('#det').innerHTML=h}
+	$('#det').innerHTML=h;loadNotes()}
+function noteRow(x,withLink){return '<div class="hr'+(x.done?' ndone':'')+'"><div class="hm">'+esc(fmtT(x.t))+(x.u?' · '+esc(x.u):'')+(x.done?' · <b>טופל</b>'+(x.by?' ('+esc(x.by)+')':''):' · <b class="nopen">פתוח</b>')+'</div>'+(withLink?'<a href="#" data-open="'+x.id+'">'+esc(x.n)+'</a>':'')+'<div dir="auto" class="nx">'+esc(x.x)+'</div><button type="button" class="btn nbt" data-nid="'+x.nid+'" data-done="'+(x.done?0:1)+'">'+(x.done?'פתח מחדש':'טופל ✓')+'</button></div>'}
+function loadNotes(){if(!D)return;var id=D.id,box=document.querySelector('#nbox .nl');if(!box)return;api(C.base+'notes?id='+id).then(function(l){if(!D||D.id!==id)return;box.innerHTML=l.map(function(x){return noteRow(x,false)}).join('')}).catch(function(){})}
+function noteDone(b){api(C.base+'notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nid:+b.dataset.nid,done:b.dataset.done==='1'})}).then(function(){toast(b.dataset.done==='1'?'סומן כטופל ✓':'נפתח מחדש');if(document.body.classList.contains('on-det'))loadNotes();else if(view==='help')showHelp()}).catch(fail)}
 function rerender(){var open=[].map.call(document.querySelectorAll('#det details[open]'),function(x){return x.dataset.k});var y=window.scrollY;renderDet();open.forEach(function(k){var x=document.querySelector('#det details[data-k="'+k+'"]');if(x)x.open=true});window.scrollTo(0,y)}
 function done(d,msg,re){D=d;syncList();toast(msg||'נשמר ✓');if(re)rerender()}
 function fail(e){toast('לא נשמר: '+e.message,true);if(D)rerender()}
@@ -923,6 +992,8 @@ $('#det').addEventListener('click',function(e){var b=e.target.closest('button');
 	if(a==='attr-add'){if(!$('#na-n').value.trim()||!$('#na-v').value.trim()){toast('יש למלא שם וערך',true);return}setField('attr_set',{key:'',name:$('#na-n').value,value:$('#na-v').value},true);return}
 	if(a==='trash'){ask('למחוק את המוצר? הוא יוסר מהאתר ויעבור לפח. אפשר לשחזר אותו.','מחק מוצר',1).then(function(ok){if(ok)doPost('trash',{},'המוצר נמחק')});return}
 	if(a==='restore'){doPost('restore',{},'המוצר שוחזר למחסן ✓');return}
+	if(b.dataset.nid){noteDone(b);return}
+	if(a==='note'){var tx=$('#note-x').value.trim();if(!tx){toast('יש לכתוב הערה',true);return}b.disabled=true;api(C.base+'notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:D.id,x:tx})}).then(function(){$('#note-x').value='';b.disabled=false;toast('ההערה נשלחה ✓');loadNotes()}).catch(function(er){b.disabled=false;fail(er)});return}
 	if(a==='cats'){showCatPanel();return}
 	if(a==='cats-cancel'){$('#catp').innerHTML='';return}
 	if(a==='cats-save'){var ids=[].map.call(document.querySelectorAll('#catp input[type=checkbox]:checked'),function(i){return +i.value});setField('cats',ids,true);return}});
