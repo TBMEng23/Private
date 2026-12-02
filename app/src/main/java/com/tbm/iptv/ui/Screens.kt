@@ -968,14 +968,21 @@ private fun PlexPage() {
                 }
             } else {
                 Text(L("חיבור לשרת Plex"), fontWeight = FontWeight.Bold)
-                Text(L("לחץ \"התחבר\", ואז בטלפון או במחשב היכנס ל-plex.tv/link והזן את הקוד שיופיע כאן."),
+                val tvDev = com.tbm.iptv.data.Device.isTv
+                val ctxP = LocalContext.current
+                val openUrl: (String) -> Unit = { u -> runCatching { ctxP.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } }
+                Text(if (tvDev) L("לחץ \"התחבר\", ואז בטלפון או במחשב היכנס ל-plex.tv/link והזן את הקוד שיופיע כאן.")
+                    else L("לחץ \"התחבר\" – ייפתח האתר של Plex. מתחברים שם עם החשבון, והאפליקציה מתחברת לבד."),
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 px.pinCode?.let { code ->
                     Text(code, fontSize = 44.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(vertical = 12.dp))
                     Text("plex.tv/link", fontWeight = FontWeight.Bold)
                 }
-                Button(enabled = !px.busy, onClick = { px.startLink { reload() } }, modifier = Modifier.padding(top = 10.dp)) { Text(L("התחבר")) }
+                // אם האתר לא נפתח / נסגר – אפשר לפתוח שוב
+                px.authUrl?.let { u -> OutlinedButton(onClick = { openUrl(u) }, modifier = Modifier.padding(top = 8.dp)) { Text(L("פתח את Plex להתחברות")) } }
+                Button(enabled = !px.busy, onClick = { if (tvDev) px.startLink({ reload() }) else px.startLink({ reload() }, direct = true, onUrl = openUrl) },
+                    modifier = Modifier.padding(top = 10.dp)) { Text(L("התחבר")) }
             }
             if (px.status.isNotBlank()) Text(px.status, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }

@@ -22,6 +22,8 @@ object Plex {
     private val http by lazy { Http.client.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
 
     var pinCode by mutableStateOf<String?>(null)
+    /** בטלפון: קישור ישיר להתחברות באתר של Plex (בלי להקליד קוד) */
+    var authUrl by mutableStateOf<String?>(null)
     var status by mutableStateOf("")
     var busy by mutableStateOf(false)
 
@@ -64,27 +66,37 @@ object Plex {
 
     // ---------------- התחברות ----------------
     /** מתחיל התחברות: מקבל קוד בן 4 תווים להזנה ב-plex.tv/link וממתין לאישור */
-    fun startLink(onDone: () -> Unit) {
+    fun startLink(onDone: () -> Unit, direct: Boolean = false, onUrl: (String) -> Unit = {}) {
         if (busy) return
         busy = true; status = L("מקבל קוד…")
         scope.launch {
             try {
-                val body = http.newCall(hdr(Request.Builder().url("https://plex.tv/api/v2/pins")
+                // direct: קוד "חזק" – נפתח באתר של Plex, מתחברים שם והאפליקציה מקבלת אישור לבד
+                val body = http.newCall(hdr(Request.Builder().url("https://plex.tv/api/v2/pins" + if (direct) "?strong=true" else "")
                     .post(ByteArray(0).toRequestBody()), null).build()).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     r.body?.string() ?: ""
                 }
                 val o = JSONObject(body)
                 val id = o.getLong("id")
-                pinCode = o.getString("code")
-                status = L("היכנס ל-plex.tv/link והזן את הקוד")
+                val code = o.getString("code")
+                if (direct) {
+                    val url = "https://app.plex.tv/auth#?clientID=" + Http.enc("tbm-" + Prefs.deviceId) + "&code=" + Http.enc(code) +
+                        "&context%5Bdevice%5D%5Bproduct%5D=" + Http.enc("TBM Player")
+                    authUrl = url
+                    status = L("התחבר באתר של Plex שנפתח – האפליקציה תתחבר לבד")
+                    kotlinx.coroutines.withContext(Dispatchers.Main) { onUrl(url) }
+                } else {
+                    pinCode = code
+                    status = L("היכנס ל-plex.tv/link והזן את הקוד")
+                }
                 // ממתינים עד 10 דקות
                 repeat(200) {
                     delay(3000)
                     val p = JSONObject(get("https://plex.tv/api/v2/pins/$id", null))
                     val t = p.optString("authToken")
                     if (t.isNotBlank() && t != "null") {
-                        token = t; pinCode = null
+                        token = t; pinCode = null; authUrl = null
                         status = L("מחובר – מחפש שרת…")
                         findServer()
                         status = L("מחובר לשרת {0}", serverName)
@@ -93,9 +105,9 @@ object Plex {
                         return@launch
                     }
                 }
-                pinCode = null; status = L("פג תוקף הקוד – נסה שוב")
+                pinCode = null; authUrl = null; status = L("פג תוקף הקוד – נסה שוב")
             } catch (e: Exception) {
-                pinCode = null; status = L("התחברות ל-Plex נכשלה: {0}", e.message ?: e.javaClass.simpleName)
+                pinCode = null; authUrl = null; status = L("התחברות ל-Plex נכשלה: {0}", e.message ?: e.javaClass.simpleName)
             } finally { busy = false }
         }
     }
