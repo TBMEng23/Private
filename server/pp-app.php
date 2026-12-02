@@ -1,0 +1,923 @@
+
+/* ---------- אפליקציית מחירים ועריכת מוצרים (pp-app) ---------- */
+add_action( 'admin_menu', function () {
+	add_submenu_page( 'pp-prices', 'אפליקציית מוצרים ומחירים', 'אפליקציה (נייד)', 'pp_edit_prices', 'pp-app', '__return_null' );
+}, 20 );
+add_action( 'admin_init', function () {
+	if ( ! isset( $_GET['page'] ) || 'pp-app' !== $_GET['page'] || wp_doing_ajax() ) { return; }
+	if ( ! pp_can_prices() ) { wp_die( 'אין הרשאה' ); }
+	nocache_headers();
+	header( 'X-LiteSpeed-Cache-Control: no-cache' );
+	pp_app_render();
+	exit;
+} );
+add_action( 'template_redirect', function () {
+	$path = trim( (string) parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ), '/' );
+	if ( 'pp-app' === $path ) {
+		nocache_headers();
+		wp_redirect( admin_url( 'admin.php?page=pp-app' ) );
+		exit;
+	}
+} );
+add_action( 'init', function () {
+	if ( '1' === get_option( 'pp_edit_role_v' ) ) { return; }
+	$ro = get_role( 'pp_price_editor' );
+	if ( $ro ) { $ro->add_cap( 'pp_edit_products' ); $ro->add_cap( 'upload_files' ); }
+	update_option( 'pp_edit_role_v', '1' );
+}, 20 );
+function pp_can_edit_products() {
+	return current_user_can( 'edit_products' ) || current_user_can( 'pp_edit_products' );
+}
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'pp/v1', '/prices/item', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return pp_can_prices(); },
+		'callback'            => 'pp_app_item',
+	) );
+	register_rest_route( 'pp/v1', '/edit', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () { return pp_can_edit_products(); },
+		'callback'            => 'pp_app_edit',
+	) );
+	register_rest_route( 'pp/v1', '/activity', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return pp_can_prices(); },
+		'callback'            => 'pp_app_activity',
+	) );
+	register_rest_route( 'pp/v1', '/app-manifest', array(
+		'methods'             => 'GET',
+		'permission_callback' => '__return_true',
+		'callback'            => 'pp_app_manifest',
+	) );
+} );
+function pp_app_manifest() {
+	$icons = array();
+	foreach ( array( 192, 512 ) as $s ) {
+		$u = get_site_icon_url( $s );
+		if ( $u ) { $icons[] = array( 'src' => $u, 'sizes' => $s . 'x' . $s, 'purpose' => 'any' ); }
+	}
+	return array(
+		'name'             => 'Pet Products - ניהול מוצרים ומחירים',
+		'short_name'       => 'מחירים',
+		'start_url'        => admin_url( 'admin.php?page=pp-app' ),
+		'scope'            => admin_url(),
+		'display'          => 'standalone',
+		'dir'              => 'rtl',
+		'lang'             => 'he',
+		'background_color' => '#f4f6f5',
+		'theme_color'      => '#1f6b4f',
+		'icons'            => $icons,
+	);
+}
+
+/* ---- יומן שינויים ---- */
+function pp_act( $id, $name, $text ) {
+	$log = get_option( 'pp_activity_log', array() );
+	if ( ! is_array( $log ) ) { $log = array(); }
+	$u     = wp_get_current_user();
+	$log[] = array(
+		't' => current_time( 'mysql' ),
+		'u' => ( $u && $u->ID ) ? $u->display_name : '',
+		'id' => (int) $id,
+		'n' => html_entity_decode( (string) $name, ENT_QUOTES, 'UTF-8' ),
+		'x' => $text,
+	);
+	if ( count( $log ) > 5000 ) { $log = array_slice( $log, -5000 ); }
+	update_option( 'pp_activity_log', $log, false );
+}
+add_action( 'update_option_pp_price_log', function ( $old, $new ) {
+	if ( ! is_array( $new ) || ! $new ) { return; }
+	$e = end( $new );
+	if ( empty( $e['id'] ) ) { return; }
+	$pp  = wc_get_product( (int) $e['id'] );
+	$par = ( $pp && $pp->get_parent_id() ) ? $pp->get_parent_id() : (int) $e['id'];
+	$lab = ( 'price' === $e['f'] ) ? 'מחיר מכירה' : 'מחיר קנייה';
+	$o   = ( '' === (string) $e['old'] ) ? 'ריק' : $e['old'];
+	$n   = ( '' === (string) $e['new'] ) ? 'ריק' : $e['new'];
+	pp_act( $par, $pp ? $pp->get_name() : '', $lab . ': ' . $o . ' ← ' . $n );
+}, 20, 2 );
+function pp_app_activity( $r ) {
+	$log = get_option( 'pp_activity_log', array() );
+	$log = array_reverse( is_array( $log ) ? $log : array() );
+	$id  = (int) $r['id'];
+	if ( $id ) {
+		$log = array_values( array_filter( $log, function ( $e ) use ( $id ) { return (int) $e['id'] === $id; } ) );
+	}
+	return array_slice( $log, 0, $id ? 60 : 400 );
+}
+
+/* ---- נתוני מוצר מלאים ---- */
+function pp_app_item_data( $p ) {
+	$id   = $p->get_id();
+	$row  = pp_prices_row( $p );
+	$imgs = array();
+	$ids  = array_merge( array( $p->get_image_id() ), $p->get_gallery_image_ids() );
+	foreach ( array_unique( array_filter( array_map( 'intval', $ids ) ) ) as $iid ) {
+		$u = wp_get_attachment_image_url( $iid, 'large' );
+		if ( $u ) { $imgs[] = array( 'id' => $iid, 'u' => $u ); }
+	}
+	$atts = array();
+	foreach ( $p->get_attributes() as $key => $a ) {
+		if ( ! is_object( $a ) ) { continue; }
+		$vals   = $a->is_taxonomy() ? wc_get_product_terms( $id, $a->get_name(), array( 'fields' => 'names' ) ) : $a->get_options();
+		$atts[] = array(
+			'key'    => (string) $key,
+			'name'   => wc_attribute_label( $a->get_name(), $p ),
+			'tax'    => $a->is_taxonomy(),
+			'var'    => (bool) $a->get_variation(),
+			'values' => array_map( function ( $x ) { return html_entity_decode( (string) $x, ENT_QUOTES, 'UTF-8' ); }, array_values( (array) $vals ) ),
+		);
+	}
+	$brand = wp_get_post_terms( $id, 'product_brand', array( 'fields' => 'ids' ) );
+	$tags  = wp_get_post_terms( $id, 'product_tag', array( 'fields' => 'names' ) );
+	$row['sku']       = $p->get_sku();
+	$row['gtin']      = method_exists( $p, 'get_global_unique_id' ) ? $p->get_global_unique_id() : '';
+	$row['imgs']      = $imgs;
+	$row['short']     = wpautop( $p->get_short_description() );
+	$row['desc']      = wpautop( $p->get_description() );
+	$row['short_raw'] = $p->get_short_description();
+	$row['desc_raw']  = $p->get_description();
+	$row['atts']      = $atts;
+	$row['tags']      = is_wp_error( $tags ) ? '' : implode( ', ', $tags );
+	$row['weight']    = $p->get_weight();
+	$row['stock']     = $p->get_stock_status();
+	$row['qty']       = $p->get_stock_quantity();
+	$row['brand_id']  = ( is_wp_error( $brand ) || ! $brand ) ? 0 : (int) $brand[0];
+	$row['cat_ids']   = array_map( 'intval', $p->get_category_ids() );
+	$row['trash']     = ( 'trash' === get_post_status( $id ) );
+	$row['modified']  = $p->get_date_modified() ? $p->get_date_modified()->date_i18n( 'd.m.Y H:i' ) : '';
+	foreach ( $row['vars'] as $k => $vr ) {
+		$v = wc_get_product( $vr['id'] );
+		if ( ! $v ) { continue; }
+		$av = array();
+		foreach ( $v->get_attributes() as $ak => $val ) {
+			$disp = (string) $val;
+			if ( taxonomy_exists( $ak ) && '' !== $disp ) {
+				$t = get_term_by( 'slug', $disp, $ak );
+				if ( $t ) { $disp = $t->name; }
+			}
+			$av[ $ak ] = html_entity_decode( $disp, ENT_QUOTES, 'UTF-8' );
+		}
+		$row['vars'][ $k ]['sku']    = $v->get_sku();
+		$row['vars'][ $k ]['stock']  = $v->get_stock_status();
+		$row['vars'][ $k ]['weight'] = $v->get_weight();
+		$row['vars'][ $k ]['on']     = ( 'private' !== $v->get_status() );
+		$row['vars'][ $k ]['av']     = (object) $av;
+		$row['vars'][ $k ]['img_id'] = (int) $v->get_image_id();
+	}
+	return $row;
+}
+function pp_app_item( $r ) {
+	$p = wc_get_product( (int) $r['id'] );
+	if ( ! $p ) { return new WP_Error( 'nf', 'המוצר לא נמצא', array( 'status' => 404 ) ); }
+	return pp_app_item_data( $p );
+}
+
+/* ---- עריכה ---- */
+function pp_app_edit( WP_REST_Request $r ) {
+	$id = (int) $r['id'];
+	$op = (string) $r['op'];
+	$p  = wc_get_product( $id );
+	if ( ! $p || $p->is_type( 'variation' ) ) { return new WP_Error( 'pp_bad', 'המוצר לא נמצא', array( 'status' => 404 ) ); }
+	$name = $p->get_name();
+	try {
+		switch ( $op ) {
+			case 'field':
+				$msg = pp_app_set_field( $p, (string) $r['f'], $r['v'] );
+				break;
+			case 'trash':
+				wp_trash_post( $id );
+				$msg = 'מחק את המוצר (הועבר לפח)';
+				break;
+			case 'restore':
+				wp_untrash_post( $id );
+				$msg = 'שחזר את המוצר מהפח (למחסן)';
+				break;
+			case 'var_add':
+				$msg = pp_app_var_add( $p, (array) $r['vals'] );
+				break;
+			case 'var_set':
+				$msg = pp_app_var_set( $p, (int) $r['vid'], (string) $r['f'], $r['v'] );
+				break;
+			case 'var_del':
+				$msg = pp_app_var_del( $p, (int) $r['vid'] );
+				break;
+			default:
+				throw new Exception( 'פעולה לא מוכרת' );
+		}
+	} catch ( Exception $e ) {
+		return new WP_Error( 'pp_bad', $e->getMessage(), array( 'status' => 400 ) );
+	}
+	if ( $msg ) { pp_act( $id, $name, $msg ); }
+	clean_post_cache( $id );
+	wc_delete_product_transients( $id );
+	return pp_app_item_data( wc_get_product( $id ) );
+}
+function pp_app_set_field( $p, $f, $v ) {
+	$id = $p->get_id();
+	switch ( $f ) {
+		case 'name':
+			$v   = trim( wp_strip_all_tags( (string) $v ) );
+			$old = $p->get_name();
+			if ( '' === $v ) { throw new Exception( 'שם המוצר לא יכול להיות ריק' ); }
+			if ( $old === $v ) { return ''; }
+			$p->set_name( $v );
+			$p->save();
+			return 'שינה שם מ-"' . $old . '" ל-"' . $v . '"';
+		case 'status':
+			$v = ( 'publish' === $v ) ? 'publish' : 'draft';
+			if ( $p->get_status() === $v ) { return ''; }
+			$p->set_status( $v );
+			$p->save();
+			return ( 'publish' === $v ) ? 'החזיר לחנות (מוצג באתר)' : 'העביר למחסן (לא מוצג באתר)';
+		case 'brand':
+			$b = (int) $v;
+			wp_set_object_terms( $id, $b ? array( $b ) : array(), 'product_brand' );
+			$t = $b ? get_term( $b, 'product_brand' ) : null;
+			return 'שינה מותג ל-' . ( ( $t && ! is_wp_error( $t ) ) ? $t->name : 'ללא מותג' );
+		case 'cats':
+			$ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $v ) ) ) );
+			$p->set_category_ids( $ids );
+			$p->save();
+			$names = array();
+			foreach ( $ids as $c ) { $t = get_term( $c, 'product_cat' ); if ( $t && ! is_wp_error( $t ) ) { $names[] = $t->name; } }
+			return 'שינה קטגוריות: ' . ( $names ? implode( ', ', $names ) : 'ללא' );
+		case 'sku':
+			$p->set_sku( wc_clean( (string) $v ) );
+			$p->save();
+			return 'שינה מק"ט ל-' . ( '' === (string) $v ? 'ריק' : $v );
+		case 'gtin':
+			if ( ! method_exists( $p, 'set_global_unique_id' ) ) { throw new Exception( 'לא נתמך' ); }
+			$p->set_global_unique_id( wc_clean( (string) $v ) );
+			$p->save();
+			return 'שינה ברקוד ל-' . ( '' === (string) $v ? 'ריק' : $v );
+		case 'weight':
+			$p->set_weight( wc_format_decimal( (string) $v ) );
+			$p->save();
+			return 'שינה משקל ל-' . ( '' === (string) $v ? 'ריק' : $v . ' ק"ג' );
+		case 'stock':
+			$s = ( 'outofstock' === $v ) ? 'outofstock' : 'instock';
+			$p->set_stock_status( $s );
+			$p->save();
+			return 'outofstock' === $s ? 'סימן "אזל מהמלאי"' : 'סימן "במלאי"';
+		case 'short':
+			$p->set_short_description( wp_kses_post( (string) $v ) );
+			$p->save();
+			return 'עדכן תיאור קצר';
+		case 'desc':
+			$p->set_description( wp_kses_post( (string) $v ) );
+			$p->save();
+			return 'עדכן תיאור מלא';
+		case 'images':
+			$ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $v ) ) ) );
+			$p->set_image_id( $ids ? $ids[0] : '' );
+			$p->set_gallery_image_ids( array_slice( $ids, 1 ) );
+			$p->save();
+			return 'עדכן תמונות (' . count( $ids ) . ' תמונות)';
+		case 'attr_set':
+			$v = (array) $v;
+			return pp_app_attr_set( $p, isset( $v['key'] ) ? (string) $v['key'] : '', isset( $v['name'] ) ? (string) $v['name'] : '', isset( $v['value'] ) ? (string) $v['value'] : '' );
+	}
+	throw new Exception( 'שדה לא מוכר' );
+}
+function pp_app_term_ids( $tax, $vals ) {
+	$out = array();
+	foreach ( $vals as $x ) {
+		$t = get_term_by( 'name', $x, $tax );
+		if ( ! $t ) {
+			$res = wp_insert_term( $x, $tax );
+			if ( is_wp_error( $res ) ) { throw new Exception( $res->get_error_message() ); }
+			$out[] = (int) $res['term_id'];
+		} else {
+			$out[] = (int) $t->term_id;
+		}
+	}
+	return $out;
+}
+function pp_app_attr_set( $p, $key, $label, $value ) {
+	$atts = $p->get_attributes();
+	$vals = array_values( array_filter( array_map( 'trim', explode( ',', wp_strip_all_tags( $value ) ) ), 'strlen' ) );
+	if ( '' !== $key && isset( $atts[ $key ] ) ) {
+		$a  = $atts[ $key ];
+		$nm = wc_attribute_label( $a->get_name(), $p );
+		if ( $a->get_variation() ) { throw new Exception( 'זה מאפיין של גדלים – עורכים אותו בגדלים עצמם' ); }
+		if ( ! $vals ) {
+			unset( $atts[ $key ] );
+			$p->set_attributes( $atts );
+			$p->save();
+			return 'הסיר מאפיין ' . $nm;
+		}
+		$a->set_options( $a->is_taxonomy() ? pp_app_term_ids( $a->get_name(), $vals ) : $vals );
+		$atts[ $key ] = $a;
+		$p->set_attributes( $atts );
+		$p->save();
+		return 'שינה ' . $nm . ': ' . implode( ', ', $vals );
+	}
+	$label = trim( wp_strip_all_tags( $label ) );
+	if ( '' === $label || ! $vals ) { throw new Exception( 'יש למלא שם מאפיין וערך' ); }
+	$a = new WC_Product_Attribute();
+	$tax = '';
+	foreach ( wc_get_attribute_taxonomies() as $tx ) {
+		if ( $tx->attribute_label === $label ) {
+			$tax = wc_attribute_taxonomy_name( $tx->attribute_name );
+			$a->set_id( (int) $tx->attribute_id );
+			break;
+		}
+	}
+	if ( $tax ) {
+		if ( isset( $atts[ $tax ] ) ) { throw new Exception( 'המאפיין כבר קיים במוצר' ); }
+		$a->set_name( $tax );
+		$a->set_options( pp_app_term_ids( $tax, $vals ) );
+		$k = $tax;
+	} else {
+		$k = sanitize_title( $label );
+		if ( isset( $atts[ $k ] ) ) { throw new Exception( 'המאפיין כבר קיים במוצר' ); }
+		$a->set_id( 0 );
+		$a->set_name( $label );
+		$a->set_options( $vals );
+	}
+	$a->set_visible( true );
+	$a->set_variation( false );
+	$a->set_position( count( $atts ) );
+	$atts[ $k ] = $a;
+	$p->set_attributes( $atts );
+	$p->save();
+	return 'הוסיף מאפיין ' . $label . ': ' . implode( ', ', $vals );
+}
+function pp_attr_ensure( $p, $key, $value ) {
+	$atts = $p->get_attributes();
+	if ( ! isset( $atts[ $key ] ) ) { throw new Exception( 'מאפיין לא קיים' ); }
+	$a     = $atts[ $key ];
+	$value = trim( wp_strip_all_tags( (string) $value ) );
+	if ( '' === $value ) { throw new Exception( 'ערך ריק' ); }
+	if ( $a->is_taxonomy() ) {
+		$tid  = pp_app_term_ids( $a->get_name(), array( $value ) );
+		$tid  = $tid[0];
+		$opts = array_map( 'intval', $a->get_options() );
+		if ( ! in_array( $tid, $opts, true ) ) {
+			$opts[] = $tid;
+			$a->set_options( $opts );
+			$atts[ $key ] = $a;
+			$p->set_attributes( $atts );
+			$p->save();
+		}
+		$t = get_term( $tid, $a->get_name() );
+		return $t->slug;
+	}
+	$opts = $a->get_options();
+	if ( ! in_array( $value, $opts, true ) ) {
+		$opts[] = $value;
+		$a->set_options( $opts );
+		$atts[ $key ] = $a;
+		$p->set_attributes( $atts );
+		$p->save();
+	}
+	return $value;
+}
+function pp_attr_prune( $pid ) {
+	$p = wc_get_product( $pid );
+	if ( ! $p ) { return; }
+	$used = array();
+	foreach ( $p->get_children() as $cid ) {
+		$c = wc_get_product( $cid );
+		if ( ! $c ) { continue; }
+		foreach ( $c->get_attributes() as $k => $val ) { $used[ $k ][] = (string) $val; }
+	}
+	$atts = $p->get_attributes();
+	$ch   = false;
+	foreach ( $atts as $k => $a ) {
+		if ( ! $a->get_variation() ) { continue; }
+		$u = isset( $used[ $k ] ) ? $used[ $k ] : array();
+		if ( in_array( '', $u, true ) ) { continue; }
+		$opts = $a->get_options();
+		$keep = array();
+		foreach ( $opts as $o ) {
+			$cmp = (string) $o;
+			if ( $a->is_taxonomy() ) {
+				$t   = get_term( (int) $o, $a->get_name() );
+				$cmp = ( $t && ! is_wp_error( $t ) ) ? $t->slug : '';
+			}
+			if ( in_array( $cmp, $u, true ) ) { $keep[] = $o; }
+		}
+		if ( $keep && count( $keep ) !== count( $opts ) ) {
+			$a->set_options( $keep );
+			$atts[ $k ] = $a;
+			$ch = true;
+		}
+	}
+	if ( $ch ) {
+		$p->set_attributes( $atts );
+		$p->save();
+	}
+}
+function pp_var_dupe( $p, $set, $skip ) {
+	foreach ( $p->get_children() as $cid ) {
+		if ( (int) $cid === (int) $skip ) { continue; }
+		$c = wc_get_product( $cid );
+		if ( $c && $c->get_attributes() == $set ) { throw new Exception( 'כבר קיים גודל / סוג כזה' ); }
+	}
+}
+function pp_var_label( $v ) {
+	return html_entity_decode( wc_get_formatted_variation( $v, true, false, false ), ENT_QUOTES, 'UTF-8' );
+}
+function pp_app_var_add( $p, $vals ) {
+	if ( ! $p->is_type( 'variable' ) ) { throw new Exception( 'למוצר הזה אין גדלים' ); }
+	$set  = array();
+	$disp = array();
+	foreach ( $p->get_attributes() as $k => $a ) {
+		if ( ! $a->get_variation() ) { continue; }
+		$x = isset( $vals[ $k ] ) ? trim( (string) $vals[ $k ] ) : '';
+		if ( '' === $x ) { throw new Exception( 'יש למלא ' . wc_attribute_label( $a->get_name(), $p ) ); }
+		$set[ $k ] = pp_attr_ensure( $p, $k, $x );
+		$disp[]    = $x;
+	}
+	if ( ! $set ) { throw new Exception( 'למוצר אין מאפיין גדלים' ); }
+	pp_var_dupe( $p, $set, 0 );
+	$v = new WC_Product_Variation();
+	$v->set_parent_id( $p->get_id() );
+	$v->set_attributes( $set );
+	$v->set_status( 'publish' );
+	$v->set_stock_status( 'instock' );
+	$v->save();
+	WC_Product_Variable::sync( $p->get_id() );
+	return 'הוסיף גודל / סוג: ' . implode( ' · ', $disp );
+}
+function pp_app_var_set( $p, $vid, $f, $val ) {
+	$v = wc_get_product( $vid );
+	if ( ! $v || (int) $v->get_parent_id() !== (int) $p->get_id() ) { throw new Exception( 'הגודל לא נמצא' ); }
+	$label = pp_var_label( $v );
+	if ( 0 === strpos( $f, 'attr:' ) ) {
+		$k    = substr( $f, 5 );
+		$atts = $p->get_attributes();
+		if ( ! isset( $atts[ $k ] ) || ! $atts[ $k ]->get_variation() ) { throw new Exception( 'מאפיין לא קיים' ); }
+		$x = trim( (string) $val );
+		if ( '' === $x ) { throw new Exception( 'הערך לא יכול להיות ריק' ); }
+		$set       = $v->get_attributes();
+		$set[ $k ] = pp_attr_ensure( $p, $k, $x );
+		pp_var_dupe( $p, $set, $vid );
+		$v->set_attributes( $set );
+		$v->save();
+		pp_attr_prune( $p->get_id() );
+		WC_Product_Variable::sync( $p->get_id() );
+		return 'שינה גודל / סוג "' . $label . '" ל-"' . $x . '"';
+	}
+	switch ( $f ) {
+		case 'sku':
+			$v->set_sku( wc_clean( (string) $val ) );
+			$m = 'שינה מק"ט של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val );
+			break;
+		case 'weight':
+			$v->set_weight( wc_format_decimal( (string) $val ) );
+			$m = 'שינה משקל של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val . ' ק"ג' );
+			break;
+		case 'stock':
+			$s = ( 'outofstock' === $val ) ? 'outofstock' : 'instock';
+			$v->set_stock_status( $s );
+			$m = ( 'outofstock' === $s ? 'סימן "אזל" ל-"' : 'סימן "במלאי" ל-"' ) . $label . '"';
+			break;
+		case 'on':
+			$on = ( true === $val || 1 === $val || '1' === $val || 'true' === $val );
+			$v->set_status( $on ? 'publish' : 'private' );
+			$m = ( $on ? 'הפעיל את "' : 'השבית את "' ) . $label . '"';
+			break;
+		case 'image':
+			$v->set_image_id( (int) $val );
+			$m = 'שינה תמונה של "' . $label . '"';
+			break;
+		default:
+			throw new Exception( 'שדה לא מוכר' );
+	}
+	$v->save();
+	WC_Product_Variable::sync( $p->get_id() );
+	return $m;
+}
+function pp_app_var_del( $p, $vid ) {
+	$v = wc_get_product( $vid );
+	if ( ! $v || (int) $v->get_parent_id() !== (int) $p->get_id() ) { throw new Exception( 'הגודל לא נמצא' ); }
+	$label = pp_var_label( $v );
+	$v->delete( true );
+	pp_attr_prune( $p->get_id() );
+	WC_Product_Variable::sync( $p->get_id() );
+	return 'מחק גודל / סוג "' . $label . '"';
+}
+
+/* ---- מותגים וקטגוריות עם ספירה (בחנות / הכל) ---- */
+function pp_app_terms( $tax ) {
+	global $wpdb;
+	$terms = get_terms( array( 'taxonomy' => $tax, 'hide_empty' => false ) );
+	if ( is_wp_error( $terms ) ) { return array(); }
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT tt.term_id AS t, p.ID AS id, p.post_status AS s FROM {$wpdb->term_taxonomy} tt JOIN {$wpdb->term_relationships} tr ON tr.term_taxonomy_id = tt.term_taxonomy_id JOIN {$wpdb->posts} p ON p.ID = tr.object_id AND p.post_type = 'product' AND p.post_status IN ('publish','draft','pending','private') WHERE tt.taxonomy = %s",
+		$tax
+	) );
+	$sets = array();
+	foreach ( $rows as $r ) { $sets[ (int) $r->t ][ (int) $r->id ] = $r->s; }
+	$kids = array();
+	foreach ( $terms as $t ) { $kids[ (int) $t->parent ][] = (int) $t->term_id; }
+	$o = array();
+	foreach ( $terms as $t ) {
+		$all   = array();
+		$stack = array( (int) $t->term_id );
+		while ( $stack ) {
+			$c = array_pop( $stack );
+			if ( isset( $sets[ $c ] ) ) { $all = $all + $sets[ $c ]; }
+			if ( isset( $kids[ $c ] ) ) { $stack = array_merge( $stack, $kids[ $c ] ); }
+		}
+		$pub = 0;
+		foreach ( $all as $s ) { if ( 'publish' === $s ) { $pub++; } }
+		$iid = (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
+		$o[] = array( (int) $t->term_id, html_entity_decode( $t->name, ENT_QUOTES, 'UTF-8' ), (int) $t->parent, $pub, $iid ? (string) wp_get_attachment_image_url( $iid, 'medium' ) : '', count( $all ) );
+	}
+	return $o;
+}
+
+function pp_app_render() {
+	$ga = array();
+	foreach ( wc_get_attribute_taxonomies() as $tx ) { $ga[] = $tx->attribute_label; }
+	$me  = wp_get_current_user();
+	$cfg = array(
+		'rest'    => esc_url_raw( rest_url( 'pp/v1/prices' ) ),
+		'base'    => esc_url_raw( rest_url( 'pp/v1/' ) ),
+		'edit'    => esc_url_raw( rest_url( 'pp/v1/edit' ) ),
+		'media'   => esc_url_raw( rest_url( 'wp/v2/media' ) ),
+		'nonce'   => wp_create_nonce( 'wp_rest' ),
+		'canEdit' => pp_can_edit_products(),
+		'bl'      => pp_app_terms( 'product_brand' ),
+		'cl'      => pp_app_terms( 'product_cat' ),
+		'ga'      => $ga,
+		'me'      => $me ? $me->display_name : '',
+	);
+	$icon = get_site_icon_url( 192 );
+	?><!doctype html>
+<html lang="he" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6b4f">
+<meta name="robots" content="noindex,nofollow">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="מחירים">
+<title>Pet Products - ניהול מוצרים ומחירים</title>
+<link rel="manifest" href="<?php echo esc_url( rest_url( 'pp/v1/app-manifest' ) ); ?>">
+<?php if ( $icon ) { ?><link rel="icon" href="<?php echo esc_url( $icon ); ?>"><link rel="apple-touch-icon" href="<?php echo esc_url( $icon ); ?>"><?php } ?>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#f4f6f5;color:#1d2b25;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%}
+a{color:#1f6b4f}
+button,input,select,textarea{font:inherit}
+.bar{background:#1f6b4f;color:#fff;padding:10px 12px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.on-det .bar{position:sticky;top:0;z-index:5}
+.bar h1{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
+.bar h1 small{font-weight:400;font-size:13px;opacity:.85}
+.on-det .bar h1{margin:0}
+.hb{display:flex;gap:6px}
+.srow{display:flex;gap:6px}
+.srow input{flex:1;min-width:0;border:0;border-radius:10px;padding:10px 12px;font-size:16px}
+.btn{border:0;border-radius:10px;padding:10px 14px;min-height:42px;font-size:15px;background:#e7f1ec;color:#1f6b4f;cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.bar .btn{background:#fff}
+.btn.pri{background:#1f6b4f;color:#fff}
+.btn.red{background:#fde8e6;color:#b42318}
+.btn.full{width:100%;margin-top:8px}
+.btn:disabled{opacity:.4}
+.sw{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:42px}
+.sw input{appearance:none;-webkit-appearance:none;width:46px;height:26px;border-radius:13px;background:#c9d3ce;position:relative;flex:none;margin:0;cursor:pointer;transition:background .15s}
+.sw input:before{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:right .15s}
+.sw input:checked{background:#2e9e6b}
+.sw input:checked:before{right:23px}
+.bar .sw{font-size:14px;margin-top:6px}
+.bar .sw input{background:rgba(255,255,255,.35)}
+.bar .sw input:checked{background:#8fe0b6}
+.flt{display:none;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.flt.on{display:grid}
+.flt select{width:100%;border:0;border-radius:10px;padding:10px;font-size:15px;min-height:42px}
+.flt .stw{display:none}
+.all-on .flt .stw{display:block}
+.flt label.ck{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px;min-height:36px}
+.flt label.ck input{width:20px;height:20px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 8px}
+.tabs button{border:0;border-radius:10px;padding:8px 2px;min-height:40px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:13.5px;cursor:pointer}
+.tabs button.on{background:#fff;color:#1f6b4f}
+.on-det .tabs,.on-det .srow,.on-det .flt,.on-det #bt-f,.on-det #bt-help,.on-det .bar .sw{display:none!important}
+.on-vw .lst{display:none}
+.on-vw .vw{display:block!important}
+.on-det .vw,.on-det .lst{display:none!important}
+.vw-nosrch .srow,.vw-nosrch #bt-f,.vw-nosrch .flt,.vw-nosrch .bar .sw{display:none!important}
+.on-vw #bt-f,.on-vw .flt{display:none!important}
+.wrap{max-width:900px;margin:0 auto;padding:10px 12px}
+.cnt{font-size:13px;color:#5b6b63;margin:2px 4px 8px}
+.card{display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:8px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.07);cursor:pointer}
+.card img,.card .ni{width:64px;height:64px;object-fit:contain;border-radius:8px;background:#f2f2f2;flex:none}
+.card .t{flex:1;min-width:0}
+.card .nm{font-weight:600;font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.card .mt{font-size:12px;color:#6b7a72;margin-top:2px}
+.qpub{border:0;border-radius:8px;background:#e7f1ec;color:#1f6b4f;font-weight:600;font-size:12px;padding:6px 8px;min-height:34px;cursor:pointer;flex:none}
+.pr{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tg{font-size:12px;border-radius:6px;padding:1px 6px;background:#eef3f0}
+.tg.no{background:#fde8e6;color:#b42318}
+.tg.dr{background:#fff3d6;color:#8a5a00}
+.more{display:block;width:100%;margin:6px 0 30px}
+.det{display:none}
+.on-det .det{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px}
+.tile{background:#fff;border-radius:12px;padding:8px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.07);cursor:pointer;font-size:13px;line-height:1.3}
+.tile img,.tile .ni{display:block;width:100%;height:64px;object-fit:contain;margin-bottom:6px;background:#f6f8f7;border-radius:8px}
+.tile b{display:block}
+.tile small{color:#6b7a72}
+.tile.dim{opacity:.6}
+.crumb{display:flex;gap:8px;margin-bottom:10px}
+.crumb .btn{flex:1}
+.box{background:#fff;border-radius:12px;padding:12px;margin-top:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.box h2{font-size:18px;margin:0 0 6px}
+.box h3{font-size:15px;margin:0 0 8px;color:#1f6b4f}
+.mut{font-size:13px;color:#6b7a72;margin-top:6px}
+.stbox{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.stbox.pub{background:#e9f7ef}
+.stbox.hid{background:#fff6e0}
+.stbox .sw span{font-weight:700}
+.warn{background:#fde8e6}
+.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+.gi{position:relative;flex:none;width:min(70vw,260px);scroll-snap-align:start;background:#f6f8f7;border-radius:10px;padding:6px}
+.gi img{display:block;width:100%;height:190px;object-fit:contain}
+.mainb{position:absolute;top:8px;right:8px;background:#1f6b4f;color:#fff;font-size:12px;border-radius:6px;padding:1px 6px}
+.gb{display:flex;gap:6px;margin-top:6px}
+.gb button{flex:1;border:0;border-radius:8px;min-height:38px;background:#e7f1ec;color:#1f6b4f;font-weight:600;font-size:13px;cursor:pointer}
+.gb button.red{background:#fde8e6;color:#b42318}
+.up{margin-top:8px;width:100%}
+textarea,.f input,.f select,.ar input{width:100%;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;background:#fff;color:#1d2b25}
+textarea{resize:vertical;line-height:1.5}
+textarea.code{font-size:13px;font-family:monospace;direction:ltr;text-align:left}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#5b6b63;margin-top:8px}
+.f>span{font-weight:600}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.fg .f.w{grid-column:1/-1}
+.ar{display:flex;gap:6px;align-items:center}
+.x{border:0;border-radius:10px;background:#fde8e6;color:#b42318;min-width:42px;min-height:42px;font-size:16px;cursor:pointer;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px}
+.prg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.prg .f{margin-top:0}
+.prg input{font-size:18px;padding:10px;border:1px solid #cfd8d3;border-radius:10px;width:100%;text-align:center}
+.prg input:focus,textarea:focus,.f input:focus,.f select:focus{outline:2px solid #1f6b4f;border-color:#1f6b4f}
+.res{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;background:#f4f8f6;border-radius:8px;padding:6px 10px}
+.res .neg{color:#b42318;font-weight:700}
+.mn{grid-column:1/-1;font-size:12px;color:#8a5a00}
+.vr{border-top:1px solid #e6ece9;padding-top:12px;margin-top:12px}
+.vr:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.vr.off{opacity:.65}
+.vh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.vh img{width:40px;height:40px;object-fit:contain;border-radius:6px;background:#f2f2f2}
+details.vmore{margin-top:8px;background:#f7faf8;border-radius:10px;padding:0 10px}
+details.vmore summary{min-height:42px;display:flex;align-items:center}
+details.vmore[open]{padding-bottom:10px}
+details summary{cursor:pointer;font-weight:600;color:#1f6b4f;min-height:36px;display:flex;align-items:center}
+.addv{margin-top:14px;background:#f2f7f4;border-radius:10px;padding:10px}
+.catl{max-height:50vh;overflow:auto;border:1px solid #e1e8e4;border-radius:10px;padding:4px 8px;margin-top:6px}
+.catl label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px}
+.catl input{width:20px;height:20px;flex:none}
+.catb{display:flex;gap:8px;margin-top:8px}
+.catb .btn{flex:1}
+table.inf{width:100%;border-collapse:collapse;font-size:14px}
+table.inf td{border-bottom:1px solid #eef2f0;padding:6px 4px;vertical-align:top}
+table.inf td:first-child{color:#6b7a72;width:38%}
+.txt{font-size:14px;overflow-x:auto}
+.txt table{border-collapse:collapse;font-size:13px}
+.txt td,.txt th{border:1px solid #ddd;padding:4px 6px}
+.txt img{max-width:100%;height:auto}
+.hr{border-bottom:1px solid #eef2f0;padding:8px 0;font-size:14px}
+.hr:last-child{border-bottom:0}
+.hm{font-size:12px;color:#6b7a72}
+.hr a{font-weight:600}
+.help h3{margin-top:14px}
+.help p,.help li{font-size:14.5px}
+.help ul{padding-right:18px;margin:4px 0}
+.ld{padding:30px;text-align:center;color:#6b7a72}
+.foot{height:90px}
+.fx{position:fixed;bottom:0;left:0;right:0;background:#fff;box-shadow:0 -2px 8px rgba(0,0,0,.1);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:none;gap:8px;z-index:6}
+.on-det .fx{display:flex}
+.fx .btn{flex:1;padding:12px}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#1d2b25;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:all .2s;z-index:20;max-width:calc(100% - 32px);text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.bad{background:#b42318}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
+.modal.on{display:flex}
+.mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
+.mbox p{margin:0 0 14px;font-size:16px}
+.mbtn{display:flex;gap:8px}
+.mbtn .btn{flex:1}
+@media(min-width:700px){.gi img{height:260px}.card img,.card .ni{width:80px;height:80px}}
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+	<h1><span>ניהול מוצרים <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-help" type="button">עזרה</button><button class="btn" id="bt-f" type="button">סינון</button><button class="btn" id="bt-back" type="button" style="display:none">→ חזרה</button></span></h1>
+	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on">מוצרים</button><button type="button" data-v="brands">מותגים</button><button type="button" data-v="cats">קטגוריות</button><button type="button" data-v="hist">היסטוריה</button></div>
+	<div class="srow"><input id="s" type="search" placeholder="חיפוש מוצר..." enterkeyhint="search"><button class="btn" id="bt-s" type="button">חפש</button></div>
+	<label class="sw"><input type="checkbox" id="f-all"><span>הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
+	<div class="flt" id="flt">
+		<select id="f-brand"></select>
+		<select id="f-cat"></select>
+		<select id="f-st" class="stw"><option value="">חנות + מחסן</option><option value="publish">רק בחנות</option><option value="draft">רק במחסן</option></select>
+		<label class="ck"><input type="checkbox" id="f-miss"> רק מוצרים בלי מחיר מכירה</label>
+	</div>
+</div>
+<datalist id="ga"><?php foreach ( $ga as $l ) { echo '<option value="' . esc_attr( $l ) . '">'; } ?></datalist>
+<div class="wrap">
+	<div class="lst"><div class="cnt" id="cnt"></div><div id="list"></div><button class="btn more" id="more" type="button" style="display:none">טען עוד</button></div>
+	<div class="vw" id="vw" style="display:none"></div>
+	<div class="det" id="det"></div>
+	<div class="foot"></div>
+</div>
+<div class="fx"><button class="btn" id="bt-prev" type="button">→ הקודם</button><button class="btn pri" id="bt-next" type="button">הבא ←</button></div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"></div>
+<script>
+(function(){
+var C=<?php echo wp_json_encode( $cfg ); ?>;
+var $=function(s){return document.querySelector(s)};
+var items=[],page=0,pages=1,total=0,busy=false,cur=-1,view='list',catPar=0,D=null,seq=0,pend=0;
+function esc(s){return String(s==null?'':s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;')}
+function n(v){return v===''||v==null?null:+v}
+function money(v){return v===''||v==null?'':(+v).toFixed(2).replace('.00','')}
+function prof(cost,price){cost=n(cost);price=n(price);if(cost==null||price==null)return null;var d=price-cost;return{d:d,p:price?Math.round(d/price*100):null}}
+function resTxt(r){if(!r)return 'רווח: —';return 'רווח: <b class="'+(r.d<0?'neg':'')+'">'+r.d.toFixed(2)+' ₪</b>'+(r.p!=null?' · <b class="'+(r.d<0?'neg':'')+'">'+r.p+'%</b>':'')}
+function mnTxt(m){var a=[];if(m&&m.cost)a.push('מחיר קנייה הוזן ידנית: '+esc(m.cost));if(m&&m.price)a.push('מחיר מכירה הוזן ידנית: '+esc(m.price));return a.join('<br>')}
+function api(u,o){o=o||{};o.headers=Object.assign({'X-WP-Nonce':C.nonce},o.headers||{});o.credentials='same-origin';pend++;return fetch(u,o).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j&&j.message?j.message:'שגיאה '+r.status);return j})}).then(function(j){pend--;return j},function(e){pend--;throw e})}
+function post(op,data,id){data=data||{};data.op=op;data.id=id||D.id;return api(C.edit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}
+function toast(t,bad){var e=$('#toast');e.textContent=t;e.className='toast on'+(bad?' bad':'');clearTimeout(e._t);e._t=setTimeout(function(){e.className='toast'+(bad?' bad':'')},bad?4000:1800)}
+function ask(msg,okTxt,red){return new Promise(function(res){var m=$('#modal');m.innerHTML='<div class="mbox"><p>'+esc(msg)+'</p><div class="mbtn"><button type="button" class="btn" data-a="0">ביטול</button><button type="button" class="btn '+(red?'red':'pri')+'" data-a="1">'+esc(okTxt||'אישור')+'</button></div></div>';m.className='modal on';m.onclick=function(e){var b=e.target.closest('[data-a]');if(!b&&e.target!==m)return;m.className='modal';res(!!(b&&b.dataset.a==='1'))}})}
+function fmtT(t){var a=String(t||'').split(' ');var d=(a[0]||'').split('-');return d.length===3?d[2]+'.'+d[1]+'.'+d[0]+' '+(a[1]||'').slice(0,5):t}
+/* שמירה לפני יציאה / עדכון */
+function flush(){var a=document.activeElement;if(a&&a.blur&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'))a.blur()}
+window.ppFlush=function(){flush();return pend};
+document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
+window.addEventListener('pagehide',flush);
+window.addEventListener('beforeunload',function(e){flush();if(pend>0){e.preventDefault();e.returnValue=''}});
+try{if(localStorage.getItem('pp_all')==='1'){$('#f-all').checked=true;document.body.classList.add('all-on')}}catch(e){}
+function allOn(){return $('#f-all').checked}
+function cnt(t){return allOn()?t[5]:t[3]}
+function catName(id){for(var i=0;i<C.cl.length;i++)if(C.cl[i][0]===id)return C.cl[i][1];return ''}
+var kids={};C.cl.forEach(function(c){(kids[c[2]]=kids[c[2]]||[]).push(c)});
+function byName(a,b){return a[1].localeCompare(b[1])}
+function fillSelects(){var b=$('#f-brand'),c=$('#f-cat'),bv=b.value,cv=c.value;
+	b.innerHTML='<option value="">כל המותגים</option>'+C.bl.filter(function(x){return cnt(x)>0||String(x[0])===bv}).sort(byName).map(function(x){return '<option value="'+x[0]+'">'+esc(x[1])+'</option>'}).join('');
+	var h='<option value="">כל הקטגוריות</option>';(function add(par,dep){(kids[par]||[]).slice().sort(byName).forEach(function(x){if(cnt(x)>0||String(x[0])===cv)h+='<option value="'+x[0]+'">'+new Array(dep+1).join('— ')+esc(x[1])+'</option>';add(x[0],dep+1)})})(0,0);c.innerHTML=h;
+	b.value=bv;c.value=cv}
+fillSelects();
+function stParam(){return allOn()?$('#f-st').value:'publish'}
+function qs(p){var q=new URLSearchParams({page:p,per_page:50});if($('#s').value.trim())q.set('s',$('#s').value.trim());if($('#f-brand').value)q.set('brand',$('#f-brand').value);if($('#f-cat').value)q.set('cat',$('#f-cat').value);if(stParam())q.set('status',stParam());if($('#f-miss').checked)q.set('missing','noprice');return q}
+function flabel(){var a=[];var b=$('#f-brand'),c=$('#f-cat');if(b.value&&b.selectedIndex>=0)a.push(b.options[b.selectedIndex].text);if(c.value&&c.selectedIndex>=0)a.push(c.options[c.selectedIndex].text.split('— ').join(''));return a.length?a.join(' · ')+' · ':''}
+function tags(p){var h='';var vs=p.type==='variable'?p.vars:[p];var np=0,nc=0;vs.forEach(function(v){if(v.price===''||v.price==null)np++;if(v.cost===''||v.cost==null)nc++});
+	if(p.trash)h+='<span class="tg no">נמחק</span>';else if(p.status!=='publish')h+='<span class="tg dr">במחסן</span>';
+	if(p.type!=='variable'){h+=p.price!==''&&p.price!=null?'<span class="tg">מכירה '+money(p.price)+' ₪</span>':'<span class="tg no">אין מחיר מכירה</span>';h+=p.cost!==''&&p.cost!=null?'<span class="tg">קנייה '+money(p.cost)+' ₪</span>':'<span class="tg no">אין מחיר קנייה</span>'}
+	else{h+='<span class="tg">'+vs.length+' גדלים</span>';if(np)h+='<span class="tg no">'+np+' בלי מחיר מכירה</span>';if(nc)h+='<span class="tg no">'+nc+' בלי מחיר קנייה</span>';if(!np&&!nc&&vs.length)h+='<span class="tg">כל המחירים מולאו</span>'}
+	return h}
+function card(p,i){var q=C.canEdit&&!p.trash&&p.status!=='publish'?'<button type="button" class="qpub" data-qpub="'+i+'">החזר לחנות</button>':'';return '<div class="card" data-i="'+i+'">'+(p.img?'<img loading="lazy" src="'+esc(p.img)+'" alt="">':'<div class="ni"></div>')+'<div class="t"><div class="nm">'+esc(p.name)+'</div><div class="mt">'+esc(p.brand)+(p.brand&&p.cats?' · ':'')+esc(p.cats)+'</div><div class="pr">'+tags(p)+'</div></div>'+q+'</div>'}
+function loadPage(){if(busy||page>=pages)return Promise.resolve();busy=true;$('#more').textContent='טוען...';var start=items.length;
+	return api(C.rest+'?'+qs(page+1)).then(function(d){page++;pages=d.pages||1;total=d.total;var h='';d.items.forEach(function(p,k){items.push(p);h+=card(p,start+k)});var l=$('#list .ld');if(l)l.remove();$('#list').insertAdjacentHTML('beforeend',h);$('#cnt').textContent=flabel()+total+' מוצרים'+(allOn()?'':' בחנות')+(total?' · מוצגים '+items.length:'');if(!total)$('#list').innerHTML='<div class="ld">לא נמצאו מוצרים</div>';$('#more').style.display=page<pages?'block':'none';$('#more').textContent='טען עוד';busy=false})
+	.catch(function(e){busy=false;$('#more').style.display='block';$('#more').textContent='שגיאה: '+e.message+' · נסה שוב'})}
+function reset(){items=[];page=0;pages=1;$('#list').innerHTML='<div class="ld">טוען...</div>';loadPage()}
+$('#bt-f').onclick=function(){$('#flt').classList.toggle('on')};
+$('#bt-s').onclick=function(){if(view==='list')reset()};
+$('#s').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#s').blur();if(view==='list')reset()}});
+['#f-brand','#f-cat','#f-st','#f-miss'].forEach(function(s){$(s).onchange=reset});
+$('#f-all').onchange=function(){document.body.classList.toggle('all-on',allOn());try{localStorage.setItem('pp_all',allOn()?'1':'0')}catch(e){}if(!allOn())$('#f-st').value='';fillSelects();if(view==='list')reset();else if(view==='brands')showBrands();else if(view==='cats')showCats(catPar)};
+$('#more').onclick=loadPage;
+if('IntersectionObserver' in window){new IntersectionObserver(function(en){if(en[0].isIntersecting&&view==='list'&&!document.body.classList.contains('on-det'))loadPage()},{rootMargin:'400px'}).observe($('#more'))}
+$('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.stopPropagation();var i=+q.dataset.qpub,p=items[i];q.disabled=true;post('field',{f:'status',v:'publish'},p.id).then(function(d){items[i]=d;var c=document.querySelector('.card[data-i="'+i+'"]');if(c)c.outerHTML=card(d,i);toast('הוחזר לחנות ✓')}).catch(function(er){q.disabled=false;toast(er.message,true)});return}
+	var c=e.target.closest('.card');if(c)open(+c.dataset.i,true)};
+/* תצוגות */
+function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help');$('#s').value='';$('#s').placeholder=v==='brands'?'חיפוש מותג...':(v==='cats'?'חיפוש קטגוריה...':'חיפוש מוצר...');
+	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='help')showHelp();window.scrollTo(0,0)}
+function tile(attr,t,name){var c=allOn()?t[5]+' מוצרים'+(t[5]!==t[3]?' · '+t[3]+' בחנות':''):t[3]+' מוצרים';return '<div class="tile'+(t[3]?'':' dim')+'" '+attr+'>'+(t[4]?'<img loading="lazy" src="'+esc(t[4])+'" alt="">':'<div class="ni"></div>')+'<b>'+esc(name)+'</b><small>'+c+'</small></div>'}
+function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&b[1].toLowerCase().indexOf(q)<0))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
+	$('#vw').innerHTML='<div class="cnt">'+k+' מותגים'+(allOn()?'':' עם מוצרים בחנות · להצגת כל המותגים הדלק את המתג למעלה')+'</div><div class="grid">'+(h||'<div class="ld">לא נמצא</div>')+'</div>'}
+function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h='',top='';
+	var list=(q?C.cl.filter(function(c){return c[1].toLowerCase().indexOf(q)>=0}):(kids[par]||[]).slice()).filter(function(c){return cnt(c)>0}).sort(byName);
+	if(par&&!q){var pc=C.cl.filter(function(c){return c[0]===par})[0];top='<div class="crumb"><button type="button" class="btn" data-up="'+(pc?pc[2]:0)+'">→ חזרה</button><button type="button" class="btn pri" data-c="'+par+'">כל המוצרים ב'+esc(pc?pc[1]:'')+'</button></div>'}
+	list.forEach(function(c){var hk=!q&&(kids[c[0]]||[]).some(function(k){return cnt(k)>0});h+=tile((hk?'data-ck':'data-c')+'="'+c[0]+'"',c,c[1]+(hk?' ›':''))});
+	$('#vw').innerHTML=top+'<div class="grid">'+(h||'<div class="ld">לא נמצא</div>')+'</div>'}
+function loadHist(){$('#vw').innerHTML='<div class="ld">טוען...</div>';api(C.base+'activity').then(function(l){if(view!=='hist')return;$('#vw').innerHTML='<div class="box"><h3>כל השינויים במוצרים (האחרונים למעלה)</h3>'+(l.length?l.map(function(e){return '<div class="hr"><div class="hm">'+esc(fmtT(e.t))+(e.u?' · '+esc(e.u):'')+'</div><a href="#" data-open="'+e.id+'">'+esc(e.n||('מוצר '+e.id))+'</a><div>'+esc(e.x)+'</div></div>'}).join(''):'<div class="mut">אין עדיין שינויים</div>')+'</div>'}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
+function showHelp(){$('#vw').innerHTML='<div class="box help">'+
+	'<h3>מה יש באפליקציה</h3><ul><li><b>מוצרים</b> – כל המוצרים, עם חיפוש וסינון.</li><li><b>מותגים / קטגוריות</b> – כניסה לפי מותג או לפי קטגוריה.</li><li><b>היסטוריה</b> – כל שינוי שנעשה: מה, מתי ומי. לחיצה על שם מוצר פותחת אותו.</li></ul>'+
+	'<h3>חנות ומחסן</h3><p><b>בחנות</b> = המוצר מוצג באתר ללקוחות. <b>במחסן</b> = המוצר שמור אבל לא מוצג באתר.</p><p>כברירת מחדל רואים רק מוצרים ומותגים שבחנות. כדי לראות גם את מה שבמחסן – הדלק את המתג <b>"הצג גם מוצרים שבמחסן"</b>. ליד כל מוצר שבמחסן יש כפתור <b>"החזר לחנות"</b>.</p><p>בתוך מוצר, המתג למעלה מעביר בין <b>בחנות</b> ל<b>במחסן</b>.</p>'+
+	'<h3>מחירים</h3><p>מזינים <b>מחיר קנייה</b> ו<b>מחיר מכירה באתר</b> לכל מוצר, ובמוצר עם גדלים – לכל גודל. הרווח מחושב מיד. כל מחיר נשמר באתר ברגע שיוצאים מהשדה, ונרשם כ"הוזן ידנית" עם השם והשעה.</p>'+
+	'<h3>עריכת מוצר</h3><ul><li><b>תמונות</b> – "הוספת תמונה" מהטלפון או מהמצלמה, "קבע כראשית", "הסר".</li><li><b>שם, מותג, קטגוריות, מק״ט, ברקוד, משקל, מלאי</b>.</li><li><b>גדלים / סוגים</b> (משקל, מידה, צבע) – "עריכת הגודל" בכל גודל: שינוי השם (למשל 2 ק״ג), מק״ט, משקל, מלאי, תמונה, השבתה או מחיקה. למטה – "הוספת גודל / סוג". אחרי הוספה מזינים לו מחיר.</li><li><b>מאפיינים</b> – טעם, צבע, גיל וכו׳. כמה ערכים מפרידים בפסיק.</li><li><b>תיאור קצר ותיאור מלא</b>.</li><li><b>מחיקת מוצר</b> – מעבירה לפח. אפשר לשחזר מתוך המוצר. כדי רק להסתיר – מעבירים למחסן.</li></ul>'+
+	'<h3>שמירה</h3><p>כל שינוי נשמר מיד כשיוצאים מהשדה – מופיע "נשמר ✓". אין כפתור שמירה ואין מה לאבד. אם מופיעה הודעה אדומה – השינוי לא נשמר, ונסה שוב.</p>'+
+	'<h3>עדכוני אפליקציה</h3><p>כשיש גרסה חדשה האפליקציה שואלת אם להתקין. לפני ההתקנה כל מה שהוזן כבר שמור באתר, כך ששום דבר לא נמחק.</p>'+
+	'</div>'}
+$('#tabs').onclick=function(e){var b=e.target.closest('button');if(!b)return;var v=b.dataset.v;if(v==='list'){$('#f-brand').value='';$('#f-cat').value='';if(view!=='list')setView('list');reset()}else{if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#'+v);setView(v)}};
+$('#bt-help').onclick=function(){if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#help');setView('help')};
+$('#vw').onclick=function(e){var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
+	var t=e.target.closest('[data-b],[data-c],[data-ck],[data-up]');if(!t)return;
+	if(t.dataset.up!=null){showCats(+t.dataset.up);window.scrollTo(0,0);return}
+	if(t.dataset.ck){$('#s').value='';showCats(+t.dataset.ck);window.scrollTo(0,0);return}
+	$('#f-brand').value=t.dataset.b||'';$('#f-cat').value=t.dataset.c||'';$('#f-miss').checked=false;setView('list');reset()};
+$('#s').addEventListener('input',function(){if(view==='brands')showBrands();else if(view==='cats')showCats(catPar)});
+/* מוצר */
+function open(i,push){if(i<0||i>=items.length)return;cur=i;showItem(items[i].id,push)}
+function openId(id){var i=-1;for(var k=0;k<items.length;k++)if(items[k].id===id){i=k;break}cur=i;showItem(id,true)}
+function showItem(id,push){flush();var tok=++seq;D=null;document.body.classList.add('on-det');$('#bt-back').style.display='';$('#ttl').textContent=cur>=0?(cur+1)+' מתוך '+total:'';
+	$('#det').innerHTML='<div class="ld">טוען...</div>';window.scrollTo(0,0);
+	if(push)history.pushState({d:1},'','#p'+id);else history.replaceState({d:1},'','#p'+id);
+	upNav();
+	api(C.base+'prices/item?id='+id).then(function(d){if(tok!==seq)return;D=d;renderDet()}).catch(function(e){if(tok===seq)$('#det').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
+function upNav(){$('#bt-prev').disabled=cur<=0;$('#bt-next').disabled=cur<0||cur>=total-1}
+function back(){flush();document.body.classList.remove('on-det');$('#bt-back').style.display='none';$('#ttl').textContent='';if(view==='hist')loadHist();var c=cur>=0&&document.querySelector('.card[data-i="'+cur+'"]');if(c){c.outerHTML=card(items[cur],cur);c=document.querySelector('.card[data-i="'+cur+'"]');if(view==='list')c.scrollIntoView({block:'center'})}}
+$('#bt-back').onclick=function(){history.back()};
+window.addEventListener('popstate',function(){if(document.body.classList.contains('on-det'))back();else if(view!=='list')setView('list')});
+$('#bt-prev').onclick=function(){if(cur>0)open(cur-1,false)};
+$('#bt-next').onclick=function(){if(cur<0)return;if(cur+1<items.length)open(cur+1,false);else if(page<pages){$('#bt-next').disabled=true;loadPage().then(function(){open(cur+1,false)})}};
+function syncList(){if(D&&cur>=0&&items[cur]&&items[cur].id===D.id)items[cur]=D}
+function fld(label,input,wide){return '<label class="f'+(wide?' w':'')+'"><span>'+esc(label)+'</span>'+input+'</label>'}
+function stockSel(attr,v){return '<select '+attr+'><option value="instock"'+(v!=='outofstock'?' selected':'')+'>במלאי</option><option value="outofstock"'+(v==='outofstock'?' selected':'')+'>אזל מהמלאי</option></select>'}
+function brandOpts(sel){return '<option value="0">ללא מותג</option>'+C.bl.slice().sort(byName).map(function(b){return '<option value="'+b[0]+'"'+(b[0]===sel?' selected':'')+'>'+esc(b[1])+'</option>'}).join('')}
+function priceBlock(id,cost,price,sale,man){var r=prof(cost,price);man=man||{};return '<div class="prg" data-id="'+id+'" data-man="'+esc(JSON.stringify(man))+'">'+
+	'<label class="f"><span>מחיר קנייה ₪</span><input data-f="cost" inputmode="decimal" value="'+esc(money(cost))+'" placeholder="—"></label>'+
+	'<label class="f"><span>מחיר מכירה באתר ₪</span><input data-f="price" inputmode="decimal" value="'+esc(money(price))+'" placeholder="—"></label>'+
+	'<div class="res"><span class="rv">'+resTxt(r)+'</span><span class="sv">'+(sale!==''&&sale!=null?'במבצע: '+money(sale)+' ₪':'')+'</span></div><div class="mn">'+mnTxt(man)+'</div></div>'}
+function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
+	if(d.trash)h+='<div class="box warn"><b>המוצר נמחק (נמצא בפח) ולא מוצג באתר.</b>'+(C.canEdit?'<button type="button" class="btn full" data-do="restore">שחזור המוצר (למחסן)</button>':'')+'</div>';
+	else{var pub=d.status==='publish';h+='<div class="box stbox '+(pub?'pub':'hid')+'"><label class="sw"><input type="checkbox" data-do="pub"'+(pub?' checked':'')+(E?'':' disabled')+'><span>'+(pub?'בחנות – מוצג באתר':'במחסן – לא מוצג באתר')+'</span></label><a href="'+esc(d.url)+'" target="_blank" class="btn">פתח באתר ↗</a></div>'}
+	h+='<div class="box"><h3>תמונות</h3><div class="gal">';
+	d.imgs.forEach(function(im,k){h+='<div class="gi"><img src="'+esc(im.u)+'" alt="" loading="lazy">'+(k===0?'<span class="mainb">תמונה ראשית</span>':'')+(E?'<div class="gb">'+(k?'<button type="button" data-img-main="'+im.id+'">קבע כראשית</button>':'')+'<button type="button" class="red" data-img-del="'+im.id+'">הסר</button></div>':'')+'</div>'});
+	if(!d.imgs.length)h+='<div class="mut">אין תמונה</div>';
+	h+='</div>'+(E?'<label class="btn up">+ הוספת תמונה<input type="file" accept="image/*" id="up" multiple hidden></label>':'')+'</div>';
+	h+='<div class="box"><h3>שם המוצר</h3>'+(E?'<textarea data-pf="name" rows="2">'+esc(d.name)+'</textarea>':'<h2>'+esc(d.name)+'</h2>')+'</div>';
+	var va=d.atts.filter(function(a){return a.var});
+	h+='<div class="box"><h3>'+(vs?'גדלים / סוגים ומחירים':'מחירים')+'</h3>';
+	if(!vs)h+=priceBlock(d.id,d.cost,d.price,d.sale,d.man);
+	else{if(!d.vars.length)h+='<div class="mut">אין עדיין גדלים</div>';
+		d.vars.forEach(function(v){h+='<div class="vr'+(v.on?'':' off')+'"><div class="vh">'+(v.img?'<img src="'+esc(v.img)+'" alt="">':'')+'<b>'+esc(v.name||'—')+'</b>'+(v.on?'':'<span class="tg dr">מושבת</span>')+(v.stock==='outofstock'?'<span class="tg no">אזל</span>':'')+'</div>'+priceBlock(v.id,v.cost,v.price,v.sale,v.man);
+			if(E){h+='<details class="vmore" data-k="v'+v.id+'"><summary>עריכת הגודל / הסוג</summary><div class="fg">';
+				va.forEach(function(a){h+=fld(a.name,'<input data-vid="'+v.id+'" data-vf="attr:'+esc(a.key)+'" value="'+esc(v.av[a.key]||'')+'">')});
+				h+=fld('מק"ט','<input data-vid="'+v.id+'" data-vf="sku" value="'+esc(v.sku)+'">')+fld('משקל (ק"ג)','<input data-vid="'+v.id+'" data-vf="weight" inputmode="decimal" value="'+esc(v.weight)+'">')+fld('מלאי',stockSel('data-vid="'+v.id+'" data-vf="stock"',v.stock));
+				if(d.imgs.length)h+=fld('תמונה לגודל הזה','<select data-vid="'+v.id+'" data-vf="image"><option value="0">תמונת המוצר</option>'+d.imgs.map(function(im,k){return '<option value="'+im.id+'"'+(v.img_id===im.id?' selected':'')+'>תמונה '+(k+1)+'</option>'}).join('')+'</select>');
+				h+='</div><label class="sw"><input type="checkbox" data-vid="'+v.id+'" data-vf="on"'+(v.on?' checked':'')+'><span>פעיל – אפשר לבחור אותו באתר</span></label><button type="button" class="btn red full" data-vdel="'+v.id+'">מחיקת הגודל / הסוג</button></details>'}
+			h+='</div>'});
+		if(E&&va.length)h+='<div class="addv"><b>הוספת גודל / סוג</b><div class="fg">'+va.map(function(a){return fld(a.name,'<input data-newattr="'+esc(a.key)+'" placeholder="'+esc(a.values[0]?'למשל: '+a.values[0]:'')+'">')}).join('')+'</div><button type="button" class="btn pri full" data-do="var-add">+ הוסף גודל / סוג</button></div>'}
+	h+='</div>';
+	h+='<div class="box"><h3>מותג וקטגוריות</h3>'+(E?fld('מותג','<select data-pf="brand">'+brandOpts(d.brand_id)+'</select>',1):'<div>'+esc(d.brand||'ללא מותג')+'</div>')+
+		'<div class="f"><span>קטגוריות</span><div class="chips">'+(d.cat_ids.map(function(id){return '<span class="tg">'+esc(catName(id))+'</span>'}).join('')||'<span class="mut">ללא</span>')+'</div></div>'+(E?'<button type="button" class="btn" data-do="cats">שינוי קטגוריות</button><div id="catp"></div>':'')+'</div>';
+	h+='<div class="box"><h3>פרטים</h3>';
+	if(E){h+='<div class="fg">'+fld('מק"ט','<input data-pf="sku" value="'+esc(d.sku)+'">')+fld('ברקוד','<input data-pf="gtin" inputmode="numeric" value="'+esc(d.gtin)+'">');if(!vs)h+=fld('משקל (ק"ג)','<input data-pf="weight" inputmode="decimal" value="'+esc(d.weight)+'">')+fld('מלאי',stockSel('data-pf="stock"',d.stock));h+='</div>'}
+	var inf=E?[['מזהה באתר',d.id],['עודכן לאחרונה',d.modified]]:[['מק"ט',d.sku],['ברקוד',d.gtin],['משקל (ק"ג)',d.weight],['מזהה באתר',d.id],['עודכן לאחרונה',d.modified]];
+	h+='<table class="inf" style="margin-top:8px">'+inf.filter(function(x){return x[1]!==''&&x[1]!=null}).map(function(x){return '<tr><td>'+esc(x[0])+'</td><td>'+esc(x[1])+'</td></tr>'}).join('')+'</table></div>';
+	var na=d.atts.filter(function(a){return !a.var});
+	h+='<div class="box"><h3>מאפיינים (טעם, צבע, גיל ועוד)</h3>';
+	na.forEach(function(a){h+=E?fld(a.name,'<div class="ar"><input data-attr="'+esc(a.key)+'" value="'+esc(a.values.join(', '))+'"><button type="button" class="x" data-attr-del="'+esc(a.key)+'" aria-label="הסר">✕</button></div>',1):'<div><b>'+esc(a.name)+':</b> '+esc(a.values.join(', '))+'</div>'});
+	if(va.length)h+='<div class="mut">'+va.map(function(a){return esc(a.name)}).join(', ')+' – נערכים בגדלים למעלה.</div>';
+	if(!na.length&&!va.length)h+='<div class="mut">אין מאפיינים</div>';
+	if(E)h+='<div class="addv"><b>הוספת מאפיין</b><div class="fg">'+fld('שם המאפיין','<input id="na-n" list="ga" placeholder="למשל: צבע">')+fld('ערך','<input id="na-v" placeholder="למשל: אדום, כחול">')+'</div><button type="button" class="btn full" data-do="attr-add">+ הוסף מאפיין</button></div>';
+	h+='</div>';
+	h+='<div class="box"><h3>תיאור קצר</h3>'+(E?'<textarea data-pf="short" rows="5">'+esc(d.short_raw)+'</textarea>':'<div class="txt">'+d.short+'</div>')+'</div>';
+	h+='<div class="box"><details data-k="desc"><summary>תיאור מלא</summary>'+(E?'<div class="mut">עריכה מתקדמת (קוד HTML). מתחת – איך שזה נראה באתר.</div><textarea data-pf="desc" rows="14" class="code">'+esc(d.desc_raw)+'</textarea>':'')+'<div class="txt">'+d.desc+'</div></details></div>';
+	h+='<div class="box"><details id="phist" data-k="hist"><summary>היסטוריית שינויים במוצר</summary><div class="hl"><div class="mut">טוען...</div></div></details></div>';
+	if(E)h+='<div class="box"><button type="button" class="btn red full" data-do="trash">מחיקת המוצר</button><div class="mut">המוצר יעבור לפח, ואפשר לשחזר אותו. כדי רק להסתיר אותו מהאתר – העבר אותו למחסן במתג למעלה.</div></div>';
+	$('#det').innerHTML=h}
+function rerender(){var open=[].map.call(document.querySelectorAll('#det details[open]'),function(x){return x.dataset.k});var y=window.scrollY;renderDet();open.forEach(function(k){var x=document.querySelector('#det details[data-k="'+k+'"]');if(x)x.open=true});window.scrollTo(0,y)}
+function done(d,msg,re){D=d;syncList();toast(msg||'נשמר ✓');if(re)rerender()}
+function fail(e){toast('לא נשמר: '+e.message,true);if(D)rerender()}
+function setField(f,v,re,msg){return post('field',{f:f,v:v}).then(function(d){done(d,msg,re)}).catch(fail)}
+function doPost(op,data,msg){return post(op,data).then(function(d){done(d,msg,true)}).catch(fail)}
+function shrink(file){return new Promise(function(ok){var u=URL.createObjectURL(file);var img=new Image();img.onload=function(){var w=img.naturalWidth,h=img.naturalHeight,s=Math.min(1,1600/Math.max(w,h));var cv=document.createElement('canvas');cv.width=Math.round(w*s);cv.height=Math.round(h*s);var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);cv.toBlob(function(b){URL.revokeObjectURL(u);ok(b||file)},'image/jpeg',0.9)};img.onerror=function(){URL.revokeObjectURL(u);ok(file)};img.src=u})}
+function upload(file){return shrink(file).then(function(b){return api(C.media,{method:'POST',headers:{'Content-Disposition':'attachment; filename="pp-'+D.id+'-'+Date.now()+'.jpg"','Content-Type':'image/jpeg'},body:b})})}
+function upFiles(fl){var files=[].slice.call(fl||[]);if(!files.length||!D)return;var ids=D.imgs.map(function(i){return i.id}),k=0;
+	(function nx(){if(k>=files.length){setField('images',ids,true,'התמונות נוספו ✓');return}toast('מעלה תמונה '+(k+1)+' מתוך '+files.length+'...');upload(files[k++]).then(function(m){ids.push(m.id);nx()}).catch(fail)})()}
+function showCatPanel(){var sel={};D.cat_ids.forEach(function(i){sel[i]=1});var h='<input id="cps" type="search" placeholder="חיפוש קטגוריה..." style="width:100%;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;margin-top:8px"><div class="catl">';
+	(function add(par,dep){(kids[par]||[]).slice().sort(byName).forEach(function(c){if(c[5]>0||sel[c[0]])h+='<label data-t="'+esc(c[1].toLowerCase())+'" style="padding-right:'+(dep*18)+'px"><input type="checkbox" value="'+c[0]+'"'+(sel[c[0]]?' checked':'')+'>'+esc(c[1])+'</label>';add(c[0],dep+1)})})(0,0);
+	h+='</div><div class="catb"><button type="button" class="btn" data-do="cats-cancel">ביטול</button><button type="button" class="btn pri" data-do="cats-save">שמירת קטגוריות</button></div>';$('#catp').innerHTML=h}
+$('#det').addEventListener('input',function(e){var t=e.target;if(t.id==='cps'){var q=t.value.trim().toLowerCase();[].forEach.call(document.querySelectorAll('#catp label'),function(l){l.style.display=!q||l.dataset.t.indexOf(q)>=0?'':'none'});return}
+	var i=t.closest('.prg input');if(!i)return;var g=i.closest('.prg');var c=g.querySelector('[data-f=cost]').value.split(',').join('.'),p=g.querySelector('[data-f=price]').value.split(',').join('.');g.querySelector('.rv').innerHTML=resTxt(prof(c,p))});
+$('#det').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.id!=='cps')e.target.blur()});
+$('#det').addEventListener('change',function(e){var t=e.target;
+	if(t.closest('.prg')){var g=t.closest('.prg'),id=+g.dataset.id,f=t.dataset.f;var val=t.value.trim().split(',').join('.').split('₪').join('').trim();var sv=g.querySelector('.sv');sv.textContent='שומר...';
+		api(C.rest,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,field:f,value:val})}).then(function(){t.value=money(val);var nv=val===''?'':+val;if(D){if(D.id===id)D[f]=nv;D.vars.forEach(function(v){if(v.id===id)v[f]=nv})}syncList();
+			var mm=JSON.parse(g.dataset.man||'{}');var nw=new Date();mm[f]=val===''?'':'עכשיו ('+nw.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+')';g.dataset.man=JSON.stringify(mm);g.querySelector('.mn').innerHTML=mnTxt(mm);
+			sv.textContent='נשמר ✓';toast('נשמר ✓');g.querySelector('.rv').innerHTML=resTxt(prof(g.querySelector('[data-f=cost]').value,g.querySelector('[data-f=price]').value))})
+		.catch(function(er){sv.textContent='לא נשמר';toast('לא נשמר: '+er.message,true)});return}
+	if(t.id==='up'){upFiles(t.files);return}
+	if(t.id==='cps'||t.closest('#catp')||t.id==='na-n'||t.id==='na-v'||t.dataset.newattr)return;
+	if(t.dataset.do==='pub'){setField('status',t.checked?'publish':'draft',true,t.checked?'הוחזר לחנות ✓':'הועבר למחסן ✓');return}
+	if(t.dataset.pf){var v=t.value;if(t.dataset.pf==='brand')v=+v;setField(t.dataset.pf,v,t.dataset.pf==='brand');return}
+	if(t.dataset.attr){setField('attr_set',{key:t.dataset.attr,value:t.value},true);return}
+	if(t.dataset.vf){var vv=t.type==='checkbox'?t.checked:t.value;var f2=t.dataset.vf;post('var_set',{vid:+t.dataset.vid,f:f2,v:vv}).then(function(d){done(d,null,f2!=='sku'&&f2!=='weight')}).catch(fail)}});
+$('#det').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+	if(b.dataset.imgMain){var x=+b.dataset.imgMain;setField('images',[x].concat(D.imgs.map(function(i){return i.id}).filter(function(i){return i!==x})),true);return}
+	if(b.dataset.imgDel){ask('להסיר את התמונה מהמוצר?','הסר',1).then(function(ok){if(ok)setField('images',D.imgs.map(function(i){return i.id}).filter(function(i){return i!==+b.dataset.imgDel}),true)});return}
+	if(b.dataset.vdel){ask('למחוק את הגודל / הסוג הזה? גם המחירים שלו יימחקו.','מחק',1).then(function(ok){if(ok)doPost('var_del',{vid:+b.dataset.vdel},'נמחק ✓')});return}
+	if(b.dataset.attrDel){ask('להסיר את המאפיין מהמוצר?','הסר',1).then(function(ok){if(ok)setField('attr_set',{key:b.dataset.attrDel,value:''},true)});return}
+	var a=b.dataset.do;
+	if(a==='var-add'){var vals={},miss=false;[].forEach.call(document.querySelectorAll('[data-newattr]'),function(i){vals[i.dataset.newattr]=i.value.trim();if(!i.value.trim())miss=true});if(miss){toast('יש למלא את כל השדות',true);return}doPost('var_add',{vals:vals},'נוסף ✓ – עכשיו הזן לו מחיר');return}
+	if(a==='attr-add'){if(!$('#na-n').value.trim()||!$('#na-v').value.trim()){toast('יש למלא שם וערך',true);return}setField('attr_set',{key:'',name:$('#na-n').value,value:$('#na-v').value},true);return}
+	if(a==='trash'){ask('למחוק את המוצר? הוא יוסר מהאתר ויעבור לפח. אפשר לשחזר אותו.','מחק מוצר',1).then(function(ok){if(ok)doPost('trash',{},'המוצר נמחק')});return}
+	if(a==='restore'){doPost('restore',{},'המוצר שוחזר למחסן ✓');return}
+	if(a==='cats'){showCatPanel();return}
+	if(a==='cats-cancel'){$('#catp').innerHTML='';return}
+	if(a==='cats-save'){var ids=[].map.call(document.querySelectorAll('#catp input[type=checkbox]:checked'),function(i){return +i.value});setField('cats',ids,true);return}});
+$('#det').addEventListener('toggle',function(e){if(e.target.id==='phist'&&e.target.open&&D){var box=e.target.querySelector('.hl');api(C.base+'activity?id='+D.id).then(function(l){box.innerHTML=l.length?l.map(function(x){return '<div class="hr"><div class="hm">'+esc(fmtT(x.t))+(x.u?' · '+esc(x.u):'')+'</div><div>'+esc(x.x)+'</div></div>'}).join(''):'<div class="mut">אין עדיין שינויים במוצר הזה</div>'}).catch(function(er){box.innerHTML='<div class="mut">'+esc(er.message)+'</div>'})}},true);
+if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+reset();
+})();
+</script>
+</body></html>
+<?php
+}
