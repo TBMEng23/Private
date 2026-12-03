@@ -51,7 +51,7 @@ object Prefs {
     @Volatile private var sigV = -1
     @Volatile private var sigVal = 0
     private val catalogPrefixes = listOf("kinc_", "kexc_", "kxi_", "pin", "adult_mode", "locked_", "kids_", "hidden", "countries_",
-        "renames", "order", "pinned_", "gorder_", "profiles", "lean", "plex_", "kw_", "kblock", "kidsel_", "kidage_", "kidnames_")
+        "renames", "order", "pinned_", "gorder_", "profiles", "lean", "plex_", "kw_", "kblock", "kidsel_", "kidage_", "kidnames_", "hide_cam")
     fun catalogSig(): Int {
         val v = version.intValue
         if (v == sigV) return sigVal
@@ -241,6 +241,11 @@ object Prefs {
     var profileId: String
         get() = str("profile", "main")
         set(v) = setStr("profile", v)
+
+    /** להסתיר סרטים באיכות צילום מהקולנוע (CAM / TS) */
+    var hideCam: Boolean
+        get() = bool("hide_cam", true)
+        set(v) = setBool("hide_cam", v)
 
     fun profile(): Profile {
         val p = profiles().let { l -> l.firstOrNull { it.id == profileId } ?: l.first() }

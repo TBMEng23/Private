@@ -39,6 +39,10 @@ object Sources {
     fun hebDub(e: Entry): Boolean = (if (e.key.startsWith("plex:")) Plex.hebKnown(e.key) else null) ?: Memo.hebDub.bool(e.name + "\u0001" + e.group) { dubRx.containsMatchIn(e.name) || dubRx.containsMatchIn(e.group) }
 
     /** איכות לפי שם / קטגוריה */
+    // CAM / TS / Telesync – צילום מהקולנוע, איכות ירודה
+    private val camRx = Regex("(?i)(?<![a-z0-9])(hd-?)?(cam|camrip|ts|hdts|telesync|telecine|tc)(?![a-z0-9])")
+    fun isCam(e: Entry): Boolean = Memo.isCam.bool(e.name + "\u0001" + e.group) { camRx.containsMatchIn(e.name) || camRx.containsMatchIn(e.group) }
+
     fun quality(e: Entry): String? {
         val t = (e.name + " " + e.group).lowercase()
         return when {
@@ -46,7 +50,7 @@ object Sources {
             Regex("fhd|1080").containsMatchIn(t) -> "FHD"
             Regex("(?<![a-z])hd(?![a-z])|720").containsMatchIn(t) -> "HD"
             Regex("(?<![a-z])sd(?![a-z])|480").containsMatchIn(t) -> "SD"
-            Regex("(?<![a-z])cam(?![a-z])").containsMatchIn(t) -> "CAM"
+            camRx.containsMatchIn(t) -> "CAM"
             else -> null
         }
     }

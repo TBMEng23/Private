@@ -1000,16 +1000,26 @@ private fun SubtitleDialog(a: PlayerActivity) {
                         TextButton(onClick = { ui.showSubs = false }) { Text(L("סגור")) }
                     }
                 }
-                // שמע (שפות) – כמו נטפליקס: שמע וכתוביות באותו חלון
-                if (ui.audio.size > 1) item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(L("שמע:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(6.dp))
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(ui.audio) { e ->
-                                com.tbm.iptv.ui.TvFilterChip(selected = e.selected, onClick = { a.selectAudio(e) },
-                                    label = { Text(e.name, fontSize = 12.sp) })
+                // שמע – כמו נטפליקס: שמע וכתוביות באותו חלון. תמיד מוצג (גם כשיש רק פס קול אחד – כדי לראות באיזו שפה הוא)
+                item {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(L("שמע:"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            if (ui.audio.isEmpty()) Text(L("לא זוהה פס קול"), fontSize = 12.sp, color = Color(0xFFAAAAAA))
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(ui.audio) { e ->
+                                    com.tbm.iptv.ui.TvFilterChip(selected = e.selected, onClick = { a.selectAudio(e) },
+                                        label = { Text(e.name, fontSize = 12.sp) })
+                                }
                             }
+                        }
+                        if (ui.audio.size == 1) Text(L("בקובץ הזה יש רק פס קול אחד – אין שפה אחרת להחליף אליה. אם השפה לא נכונה, נסה מקור אחר במסך הפרטים (\"מקורות\")."),
+                            fontSize = 11.sp, color = Color(0xFFAAAAAA))
+                        val compat = com.tbm.iptv.data.Prefs.bool("audio_compat", false)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(L("מצב תאימות שמע (אין קול / נתקע)"), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.Switch(checked = compat, onCheckedChange = { a.setAudioCompat(it) })
                         }
                     }
                 }

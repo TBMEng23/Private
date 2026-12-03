@@ -182,7 +182,11 @@ class PlayerActivity : FragmentActivity() {
             tracks.groups.forEachIndexed { gi, g ->
                 if (g.type != C.TRACK_TYPE_AUDIO) return@forEachIndexed
                 val f = g.getTrackFormat(0)
-                val ch = if (f.channelCount > 2) " ${f.channelCount}ch" else ""
+                val codec = when (f.sampleMimeType) {
+                    "audio/ac3" -> " Dolby"; "audio/eac3", "audio/eac3-joc" -> " Dolby+"; "audio/true-hd" -> " TrueHD"
+                    "audio/vnd.dts", "audio/vnd.dts.hd" -> " DTS"; "audio/mp4a-latm" -> " AAC"; else -> ""
+                }
+                val ch = (if (f.channelCount > 2) " ${if (f.channelCount == 6) "5.1" else if (f.channelCount == 8) "7.1" else "${f.channelCount}ch"}" else "") + codec
                 val name = (listOfNotNull(f.label, f.language?.let { langLabel(it.take(2)) }).joinToString(" · ")
                     .ifBlank { L("שמע {0}", al.size + 1) }) + ch
                 al += EmbeddedSub(gi, name, g.isSelected, f.language)
@@ -423,6 +427,22 @@ class PlayerActivity : FragmentActivity() {
         player.prepare(); player.play()
         toast(L("עובר למצב תאימות שמע…"))
         return true
+    }
+
+    /** מעבר ידני בין שמע רגיל (Passthrough לרסיבר) למצב תאימות (פענוח באפליקציה) – באמצע הצפייה */
+    fun setAudioCompat(on: Boolean) {
+        Prefs.setBool("audio_compat", on)
+        val item = current ?: return
+        if (PlayerHolder.compat == on) return
+        val pos = if (ui.isLive) 0L else player.currentPosition
+        swapPlayer(on)
+        val sf = subFile
+        if (sf != null) {
+            val file = SubtitleManager.writeFile(sf, ui.subOffset, cacheDir, subScale)
+            player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title, SubTrack(file, sf.mime, sf.lang, ui.subLabel ?: sf.lang)), pos)
+        } else player.setMediaItem(PlayerFactory.mediaItem(item.url, item.title), pos)
+        player.prepare(); player.play()
+        toast(if (on) L("מצב תאימות שמע: פעיל") else L("מצב תאימות שמע: כבוי"))
     }
 
     /** שורת מצב קצרה לטעינה ארוכה: כמה נטען, מה סוג הקובץ, ומה הנגן מחכה לו */

@@ -123,7 +123,8 @@ class Memo(private val name: String) {
         val normTitle = Memo("norm_title")
         /** Plex: האם יש פס קול בעברית (1/0) – נבדק פעם אחת לכל כותר מול השרת */
         val plexHeb = Memo("plex_heb")
-        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub, normTitle, plexHeb)
+        val isCam = Memo("is_cam")
+        private val all get() = listOf(adultName, preferred, platform, kidsBlocked, hebDub, normTitle, plexHeb, isCam)
         fun flushAll() { all.forEach { it.flush() } }
         fun total() = all.sumOf { it.count() }
         /** טעינה מראש ברקע בפתיחת האפליקציה + שמירה תקופתית; ניקוי קבצים של גרסאות קודמות */

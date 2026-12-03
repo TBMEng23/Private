@@ -303,7 +303,9 @@ object Catalog {
     /** מחשב מראש ברקע את שלושת סוגי התוכן (לפני מעבר פרופיל) */
     fun warm(c: Content) { build(Kind.LIVE, c.live); build(Kind.MOVIE, c.movies); build(Kind.SERIES, c.series) }
 
-    private fun buildRaw(kind: Kind, all: List<Entry>): View {
+    private fun buildRaw(kind: Kind, all0: List<Entry>): View {
+        // סרטים באיכות CAM/TS (צילום מהקולנוע) – מוסתרים כברירת מחדל
+        val all = if (kind == Kind.MOVIE && Prefs.hideCam) all0.filter { !Sources.isCam(it) } else all0
         val renames = Prefs.renames()
         val order = Prefs.order()
         val base: List<Entry>
