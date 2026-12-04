@@ -1539,7 +1539,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.on{display:flex}
 .rol{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #eef2ef;padding:8px 0}.rol>div{flex:1;min-width:0}.rol label{width:84px;flex:none}.sbtn{display:flex;flex-direction:column;gap:6px;flex:none}.bch button{border:0;background:none;color:#b42318;font-size:13px;padding:0 2px;cursor:pointer}.scbox .srow input{width:100%}.rol label span{display:block;font-size:12px;color:#667}.rol input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.scbox .fg input,.scbox .fg textarea{width:100%}
-.billtop .srow input,.scbox .srow input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;background:#fff}.billtop h3{margin:0 0 6px}.blf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}.blf select{width:100%;min-width:0;max-width:100%;border:1px solid #cfd8d3;border-radius:10px;padding:10px 6px;font-size:15px;background:#fff}.blp{display:flex;align-items:center;gap:8px;white-space:normal;text-align:start;max-width:100%}.blp span{flex:1;min-width:0}.billtop{overflow:hidden}.blp img{width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px;flex:none}.blok{outline:2px solid #1f6b4f}.bhd{display:flex;justify-content:space-between;align-items:center;gap:8px}.bhd h3{margin:0}.bhd .btn{flex:none;padding:8px 10px}.bcust input,.bcust textarea{display:block;width:100%;box-sizing:border-box;border:1px solid #cfd8d3;border-radius:8px;padding:9px;font-size:16px;margin-top:8px;font-family:inherit}.bcrow{text-align:start;white-space:normal;margin-top:6px}.bcrow small{display:block;color:#667;font-weight:400}.bcship{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600}.bcship input{width:22px;height:22px;margin:0}.bact{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bact .btn{text-align:center;text-decoration:none}.bsst{width:100%;margin-top:8px;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:15px;background:#fff}.brow{cursor:pointer}.bdet{max-height:85vh;overflow:auto;text-align:right}.blines{margin:8px 0;font-size:14px;line-height:1.6;border-top:1px solid #e3e8e5;border-bottom:1px solid #e3e8e5;padding:6px 0}.bsts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.bsts .btn{padding:7px 10px;font-size:14px}.blclose{background:#fdecea;color:#b42318;font-weight:700;margin:6px 0}.bldr{display:flex;gap:8px;align-items:center;margin-top:8px}.bldr input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.bldt{display:flex;gap:4px}.bldt button{width:44px;height:40px;border:1px solid #cfd8d3;border-radius:8px;background:#fff;font-size:17px;font-weight:700}.bldt button.on{background:#1f6b4f;color:#fff;border-color:#1f6b4f}.bldr .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:36px;height:40px;flex:none}.billsum{display:flex;justify-content:space-between;align-items:baseline;font-size:18px}.billsum b{font-size:30px;color:#1f6b4f}.bl{padding:10px 12px}.bln{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.bln .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:32px;height:32px;flex:none;font-size:16px}.blr{display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;margin-top:8px}.blr label span{display:block;font-size:12px;color:#667}.blr input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.qbox{display:flex;gap:4px}.qbox button{width:38px;border:0;border-radius:8px;background:#e7efe9;font-size:20px;font-weight:700}.qbox input{min-width:0}.blt{font-weight:700;font-size:17px;padding-bottom:8px;white-space:nowrap}
+.billtop .srow input,.scbox .srow input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;background:#fff}.billtop h3{margin:0 0 6px}.blf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}.blf select{width:100%;min-width:0;max-width:100%;border:1px solid #cfd8d3;border-radius:10px;padding:10px 6px;font-size:15px;background:#fff}.blp{display:flex;align-items:center;gap:8px;white-space:normal;text-align:start;max-width:100%}.blp span{flex:1;min-width:0}.billtop{overflow:hidden}.blp img{width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px;flex:none}.blok{outline:2px solid #1f6b4f}.bhd{display:flex;justify-content:space-between;align-items:center;gap:8px}.bhd h3{margin:0}.bhd .btn{flex:none;padding:8px 10px}.bcust input,.bcust textarea{display:block;width:100%;box-sizing:border-box;border:1px solid #cfd8d3;border-radius:8px;padding:9px;font-size:16px;margin-top:8px;font-family:inherit}.bcrow{text-align:start;white-space:normal;margin-top:6px}.bcrow small{display:block;color:#667;font-weight:400}.bclink{margin-top:8px;padding:8px 10px;border-radius:8px;background:#e7f4ec;color:#1f6b4f;font-size:14px;font-weight:600}.bcship{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600}.bcship input{width:22px;height:22px;margin:0}.bact{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bact .btn{text-align:center;text-decoration:none}.bsst{width:100%;margin-top:8px;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:15px;background:#fff}.brow{cursor:pointer}.bdet{max-height:85vh;overflow:auto;text-align:right}.blines{margin:8px 0;font-size:14px;line-height:1.6;border-top:1px solid #e3e8e5;border-bottom:1px solid #e3e8e5;padding:6px 0}.bsts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.bsts .btn{padding:7px 10px;font-size:14px}.blclose{background:#fdecea;color:#b42318;font-weight:700;margin:6px 0}.bldr{display:flex;gap:8px;align-items:center;margin-top:8px}.bldr input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.bldt{display:flex;gap:4px}.bldt button{width:44px;height:40px;border:1px solid #cfd8d3;border-radius:8px;background:#fff;font-size:17px;font-weight:700}.bldt button.on{background:#1f6b4f;color:#fff;border-color:#1f6b4f}.bldr .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:36px;height:40px;flex:none}.billsum{display:flex;justify-content:space-between;align-items:baseline;font-size:18px}.billsum b{font-size:30px;color:#1f6b4f}.bl{padding:10px 12px}.bln{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.bln .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:32px;height:32px;flex:none;font-size:16px}.blr{display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;margin-top:8px}.blr label span{display:block;font-size:12px;color:#667}.blr input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.qbox{display:flex;gap:4px}.qbox button{width:38px;border:0;border-radius:8px;background:#e7efe9;font-size:20px;font-weight:700}.qbox input{min-width:0}.blt{font-weight:700;font-size:17px;padding-bottom:8px;white-space:nowrap}
 .scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}.scon{display:flex;gap:10px;align-items:center;background:#f4f8f6;border-radius:10px;padding:8px;margin:6px 0}.scon img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px}.scadd{color:#9a6400;font-weight:600}.sqh{margin:14px 4px 8px;color:#1f6b4f}.card.sq .cb{flex:1;min-width:0}.card.sq .tg{display:inline-block;white-space:nowrap;margin:2px 0}.sqn{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#e53935;color:#fff;font-size:12px;line-height:20px}.card.sq{display:flex;gap:10px;align-items:flex-start;cursor:default}.card.sq>img,.card.sq>.ni{width:64px;height:64px;object-fit:contain;flex:none;background:#fff;border-radius:8px}.card.sq .cb{flex:1;min-width:0}.sqb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
 .mbox p{margin:0 0 14px;font-size:16px}
@@ -1851,18 +1851,18 @@ var BDISC={v:0,t:'%'};try{BDISC=JSON.parse(localStorage.getItem('pp_bill_disc')|
 var BCUST={},BCUR={};try{BCUST=JSON.parse(localStorage.getItem('pp_bill_cust')||'{}')||{};BCUR=JSON.parse(localStorage.getItem('pp_bill_cur')||'{}')||{}}catch(e){}
 var BPH=BCUST.phone||'';try{if(!BPH)BPH=localStorage.getItem('pp_bill_phone')||''}catch(e){}
 function bcSave(){try{localStorage.setItem('pp_bill_cust',JSON.stringify(BCUST));localStorage.setItem('pp_bill_cur',JSON.stringify(BCUR))}catch(e){}}
-function bcRead(){var g=function(i){var e=$(i);return e?e.value.trim():''};if(!$('#bc-name'))return;BCUST={name:g('#bc-name'),phone:g('#bl-ph'),ship:$('#bc-ship').checked,addr:g('#bc-addr'),city:g('#bc-city'),notes:g('#bc-notes')};BPH=BCUST.phone;bcSave()}
+function bcRead(){var g=function(i){var e=$(i);return e?e.value.trim():''};if(!$('#bc-name'))return;var pu=(BCUST&&BCUST.uid&&BCUST.phone===g('#bl-ph'))?BCUST.uid:0;BCUST={uid:pu,name:g('#bc-name'),phone:g('#bl-ph'),ship:$('#bc-ship').checked,addr:g('#bc-addr'),city:g('#bc-city'),notes:g('#bc-notes')};BPH=BCUST.phone;bcSave()}
 function billPayload(){bcRead();return JSON.stringify({lines:BILL,disc:BDISC,cust:BCUST})}
-function billStore(){if(!BILL.length)return Promise.reject(new Error(T('החשבון ריק')));return api(C.base+'bills'+(BCUR.id?'/'+BCUR.id:''),{method:'POST',headers:{'Content-Type':'application/json'},body:billPayload()}).then(function(b){BCUR={id:b.id,no:b.no,url:b.url,status:b.status};bcSave();return b})}
+function billStore(){if(!BILL.length)return Promise.reject(new Error(T('החשבון ריק')));return api(C.base+'bills'+(BCUR.id?'/'+BCUR.id:''),{method:'POST',headers:{'Content-Type':'application/json'},body:billPayload()}).then(function(b){BCUR={id:b.id,no:b.no,url:b.url,status:b.status,earn:b.earn,earned:b.earned,pts:b.pts};if(b.cust)BCUST.uid=b.cust.uid||0;bcSave();return b})}
 var BSTS={open:'פתוח',sent:'נשלח ללקוח',paid:'שולם',shipped:'נשלח משלוח',cancel:'בוטל'};
 function bdSave(){try{localStorage.setItem('pp_bill_disc',JSON.stringify(BDISC))}catch(e){}}
 function billTotal(){var t=0,u=0;BILL.forEach(function(x){u+=x.q;var l=lineTot(x);if(l!=null)t+=l});t=Math.round(t*100)/100;var v=+BDISC.v||0,d=v>0?(BDISC.t==='%'?t*Math.min(v,100)/100:Math.min(v,t)):0;d=Math.round(d*100)/100;return {sub:t,d:d,t:Math.round((t-d)*100)/100,u:u}}
-function billText(){var s=billTotal(),L=['שלום'+(BCUST.name?' '+BCUST.name:'')+'! זה החשבון שלך מ-Pet Products'+(BCUR.no?' (חשבון מס׳ '+BCUR.no+')':'')+':',''];BILL.forEach(function(x){var l=lineTot(x);L.push('• '+x.n+' ×'+x.q+(l!=null?' – ₪'+money(Math.round(l*100)/100):''))});L.push('');if(s.d>0){L.push('סה״כ לפני הנחה: ₪'+money(s.sub));L.push('הנחה'+(BDISC.t==='%'?' ('+BDISC.v+'%)':'')+': ₪'+money(s.d))}L.push('סה״כ לתשלום: ₪'+money(s.t));if(BCUST.ship){L.push('');L.push('משלוח הביתה'+(BCUST.addr||BCUST.city?' ל: '+[BCUST.addr,BCUST.city].filter(Boolean).join(', '):'')+' – המשלוח מגיע עד 3 ימים מההזמנה');}if(BCUR.url){L.push('');L.push('לצפייה ולהדפסה של החשבון:');L.push(BCUR.url)}if(C.club){L.push('');L.push('הצטרפו למועדון הלקוחות שלנו באתר – צוברים נקודות ומקבלים הטבות:');L.push(C.club)}L.push('');L.push('תודה ולהתראות! 🐾');return L.join('\n')}
+function billText(){var s=billTotal(),L=['שלום'+(BCUST.name?' '+BCUST.name:'')+'! זה החשבון שלך מ-Pet Products'+(BCUR.no?' (חשבון מס׳ '+BCUR.no+')':'')+':',''];BILL.forEach(function(x){var l=lineTot(x);L.push('• '+x.n+' ×'+x.q+(l!=null?' – ₪'+money(Math.round(l*100)/100):''))});L.push('');if(s.d>0){L.push('סה״כ לפני הנחה: ₪'+money(s.sub));L.push('הנחה'+(BDISC.t==='%'?' ('+BDISC.v+'%)':'')+': ₪'+money(s.d))}L.push('סה״כ לתשלום: ₪'+money(s.t));if(BCUST.ship){L.push('');L.push('משלוח הביתה'+(BCUST.addr||BCUST.city?' ל: '+[BCUST.addr,BCUST.city].filter(Boolean).join(', '):'')+' – המשלוח מגיע עד 3 ימים מההזמנה');}if(BCUR.url){L.push('');L.push('לצפייה ולהדפסה של החשבון:');L.push(BCUR.url)}if(BCUST.uid){L.push('');if(BCUR.earn!=null){L.push(BCUR.earned?'⭐ נצברו לך '+BCUR.earn+' נקודות על הרכישה. יתרת הנקודות שלך: '+BCUR.pts:'⭐ על הרכישה הזו ייצברו לך '+BCUR.earn+' נקודות. יתרת הנקודות שלך כרגע: '+BCUR.pts)}L.push('הרכישה נרשמה גם בחשבון שלך באתר. לצפייה בהזמנות ובנקודות:');L.push(C.club)}else if(C.club){L.push('');L.push('הצטרפו למועדון הלקוחות שלנו באתר – צוברים נקודות ומקבלים הטבות:');L.push(C.club)}L.push('');L.push('תודה ולהתראות! 🐾');return L.join('\n')}
 function showBill(){var s=billTotal();var h='<div class="box billtop"><div class="bhd"><h3>'+T('חשבון ללקוח')+(BCUR.no?' · '+T('מס׳')+' '+BCUR.no:'')+'</h3><button type="button" class="btn" id="bl-list">📋 '+T('חשבונות')+'</button></div>'+(BCUR.no?'<div class="mut">'+T('סטטוס')+': '+T(BSTS[BCUR.status]||'')+'</div>':'')+'<div class="billsum"><span>'+T('סה״כ לתשלום')+'</span><b>₪'+money(s.t)+'</b></div>'+(s.d>0?'<div class="mut">'+T('לפני הנחה')+' ₪'+money(s.sub)+' · '+T('הנחה')+' ₪'+money(s.d)+(BDISC.t==='%'?' ('+BDISC.v+'%)':'')+'</div>':'')+'<div class="mut">'+BILL.length+' '+T('פריטים')+' · '+s.u+' '+T('יחידות')+'</div><button type="button" class="btn pri full" id="bl-scan" style="margin-top:10px;font-size:18px;padding:14px">'+T('📷 סרוק מוצר')+'</button><div class="srow" style="margin-top:8px"><input id="bl-q" type="search" enterkeyhint="search" placeholder="'+T('הוספה לפי שם...')+'"><button type="button" class="btn" id="bl-go">'+T('חפש')+'</button></div><div class="blf"><select id="bl-b">'+billBrandOpts()+'</select><select id="bl-c">'+billCatOpts()+'</select></div><div id="bl-res"></div></div>';
 	if(!BILL.length)h+='<div class="ld">'+T('החשבון ריק – סרוק מוצר או חפש לפי שם')+'</div>';
 	BILL.forEach(function(x,i){h+='<div class="box bl"><div class="bln"><b>'+esc(x.n)+'</b><button type="button" class="x" data-bd="'+i+'" aria-label="'+T('הסר')+'">✕</button></div><div class="blr"><label><span>'+T('מחיר ליחידה')+'</span><input data-bpr="'+i+'" inputmode="decimal" value="'+(x.p!=null?money(x.p):'')+'" placeholder="'+T('אין מחיר')+'"></label><label><span>'+T('כמות')+'</span><div class="qbox"><button type="button" data-bm="'+i+'">−</button><input data-bq="'+i+'" inputmode="numeric" value="'+x.q+'"><button type="button" data-bpl="'+i+'">+</button></div></label><div class="blt">₪'+(x.p!=null?money(Math.round(lineTot(x)*100)/100):'—')+'</div></div>'+(x.dq>=2&&x.dp>0?'<div class="mut" style="color:#e53935;font-weight:600">'+T('מבצע ')+x.dq+T(' ב-')+money(x.dp)+' ₪'+(x.q>=x.dq?' ✓':'')+'</div>':'')+'</div>'});
 	if(BILL.length)h+='<div class="box bl bldisc"><b>'+T('הנחה')+'</b><div class="bldr"><input id="bl-dv" inputmode="decimal" value="'+(+BDISC.v>0?BDISC.v:'')+'" placeholder="0"><div class="bldt"><button type="button" data-bdt="%" class="'+(BDISC.t==='%'?'on':'')+'">%</button><button type="button" data-bdt="₪" class="'+(BDISC.t!=='%'?'on':'')+'">₪</button></div>'+(s.d>0?'<button type="button" class="x" id="bl-dx" aria-label="'+T('בטל הנחה')+'">✕</button>':'')+'</div>'+(s.d>0?'<div class="mut">'+T('הנחה')+': ₪'+money(s.d)+' · '+T('לתשלום')+': ₪'+money(s.t)+'</div>':'')+'</div>';
-	if(BILL.length){var cu=BCUST;h+='<div class="box bl bcust"><b>'+T('פרטי לקוח (לא חובה)')+'</b><div class="srow" style="margin-top:8px"><input id="bc-find" type="search" placeholder="'+T('🔎 לקוח קיים – חיפוש לפי שם או טלפון')+'" style="margin-top:0"><button type="button" class="btn" id="bc-go">'+T('חפש')+'</button></div><div id="bc-res"></div>'+'<input id="bc-name" placeholder="'+T('שם הלקוח')+'" value="'+esc(cu.name||'')+'">'+'<input id="bl-ph" type="tel" inputmode="tel" dir="ltr" placeholder="'+T('טלפון הלקוח, למשל 050-1234567')+'" value="'+esc(BPH)+'">'+'<label class="bcship"><input type="checkbox" id="bc-ship"'+(cu.ship?' checked':'')+'> '+T('משלוח הביתה')+'</label>'+'<div id="bc-adr"'+(cu.ship||cu.addr||cu.city?'':' hidden')+'><input id="bc-addr" placeholder="'+T('רחוב ומספר בית')+'" value="'+esc(cu.addr||'')+'"><input id="bc-city" placeholder="'+T('יישוב')+'" value="'+esc(cu.city||'')+'"></div>'+'<textarea id="bc-notes" rows="2" placeholder="'+T('הערות (למשל: הזמנה טלפונית, שעת משלוח)')+'">'+esc(cu.notes||'')+'</textarea></div>';h+='<div class="box bl"><div class="bact"><button type="button" class="btn" id="bl-save">💾 '+T(BCUR.id?'שמור שינויים':'שמור חשבון')+'</button><button type="button" class="btn" id="bl-pdf">🖨️ '+T('הדפסה / PDF')+'</button></div><button type="button" class="btn pri full" id="bl-wa" style="margin-top:8px">'+T('שלח חשבון בוואטסאפ')+'</button><div class="mut">'+T('בהודעה יופיעו מספר החשבון, המוצרים, הסה״כ, קישור לחשבון להדפסה וקישור להצטרפות למועדון הלקוחות.')+'</div></div>'}
+	if(BILL.length){var cu=BCUST;h+='<div class="box bl bcust"><b>'+T('פרטי לקוח (לא חובה)')+'</b><div class="srow" style="margin-top:8px"><input id="bc-find" type="search" placeholder="'+T('🔎 לקוח קיים – חיפוש לפי שם או טלפון')+'" style="margin-top:0"><button type="button" class="btn" id="bc-go">'+T('חפש')+'</button></div><div id="bc-res"></div>'+(cu.uid?'<div class="bclink">✓ '+T('לקוח רשום באתר – הרכישה תירשם בחשבון שלו באתר. כשמסמנים "שולם" ייצברו לו נקודות ויישלח לו מייל עם ההזמנה ויתרת הנקודות (גם ב"נשלח משלוח")')+'</div>':'')+'<input id="bc-name" placeholder="'+T('שם הלקוח')+'" value="'+esc(cu.name||'')+'">'+'<input id="bl-ph" type="tel" inputmode="tel" dir="ltr" placeholder="'+T('טלפון הלקוח, למשל 050-1234567')+'" value="'+esc(BPH)+'">'+'<label class="bcship"><input type="checkbox" id="bc-ship"'+(cu.ship?' checked':'')+'> '+T('משלוח הביתה')+'</label>'+'<div id="bc-adr"'+(cu.ship||cu.addr||cu.city?'':' hidden')+'><input id="bc-addr" placeholder="'+T('רחוב ומספר בית')+'" value="'+esc(cu.addr||'')+'"><input id="bc-city" placeholder="'+T('יישוב')+'" value="'+esc(cu.city||'')+'"></div>'+'<textarea id="bc-notes" rows="2" placeholder="'+T('הערות (למשל: הזמנה טלפונית, שעת משלוח)')+'">'+esc(cu.notes||'')+'</textarea></div>';h+='<div class="box bl"><div class="bact"><button type="button" class="btn" id="bl-save">💾 '+T(BCUR.id?'שמור שינויים':'שמור חשבון')+'</button><button type="button" class="btn" id="bl-pdf">🖨️ '+T('הדפסה / PDF')+'</button></div><button type="button" class="btn pri full" id="bl-wa" style="margin-top:8px">'+T('שלח חשבון בוואטסאפ')+'</button><div class="mut">'+T('בהודעה יופיעו מספר החשבון, המוצרים, הסה״כ, קישור לחשבון להדפסה וקישור להצטרפות למועדון הלקוחות.')+'</div></div>'}
 	if(BILL.length)h+='<button type="button" class="btn red full" id="bl-clear">'+T('נקה – חשבון חדש')+'</button>';
 	$('#vw').innerHTML=h}
 document.addEventListener('click',function(e){if(view!=='bill')return;var t=e.target;
@@ -1870,7 +1870,7 @@ document.addEventListener('click',function(e){if(view!=='bill')return;var t=e.ta
 	var dt=t.closest('[data-bdt]');if(dt){BDISC.t=dt.dataset.bdt;bdSave();showBill();return}
 	if(t.closest('#bl-wa')){bcRead();var ph=BPH;if(ph.replace(/\D/g,'').length<9){toast(T('צריך להזין מספר טלפון של הלקוח'));$('#bl-ph').focus();return}var w=window.open('about:blank','_blank');billStore().then(function(b){var go=function(){var u='https://wa.me/'+waNum(ph)+'?text='+encodeURIComponent(billText());if(w&&!window.PPApp)w.location.href=u;else{if(w)w.close();location.href=u}};if(b.status==='open')return api(C.base+'bills/'+b.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'sent'})}).then(function(x){BCUR.status=x.status;bcSave();go()});go()}).catch(function(e){if(w)w.close();toast(e.message,1)});return}
 	if(t.closest('#bc-go')){custFind();return}
-	var cf=t.closest('[data-cust]');if(cf){var c=JSON.parse(cf.dataset.cust);$('#bc-name').value=c.name||'';$('#bl-ph').value=c.phone||'';$('#bc-addr').value=c.addr||'';$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;$('#bc-res').innerHTML='';$('#bc-find').value='';bcRead();toast(T('פרטי הלקוח מולאו'));return}
+	var cf=t.closest('[data-cust]');if(cf){var c=JSON.parse(cf.dataset.cust);BCUST.uid=c.uid||0;BCUST.phone=c.phone||'';$('#bc-name').value=c.name||'';$('#bl-ph').value=c.phone||'';$('#bc-addr').value=c.addr||'';$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;$('#bc-res').innerHTML='';$('#bc-find').value='';bcRead();toast(T('פרטי הלקוח מולאו'));showBill();return}
 	if(t.closest('#bl-save')){billStore().then(function(b){toast(T('נשמר – חשבון מס׳ ')+b.no);showBill()}).catch(function(e){toast(e.message,1)});return}
 	if(t.closest('#bl-pdf')){billStore().then(function(b){location.href=b.url}).catch(function(e){toast(e.message,1)});return}
 	if(t.closest('#bl-list')){bcRead();setView('bills');return}
@@ -1886,7 +1886,7 @@ document.addEventListener('change',function(e){if(view!=='bill')return;var t=e.t
 	if(t.dataset.bq!=null){var q=parseInt(t.value,10);BILL[+t.dataset.bq].q=q>0?q:1;billSave();showBill();return}
 	if(t.dataset.bpr!=null){var p=t.value.trim();BILL[+t.dataset.bpr].p=p===''?null:+p;billSave();showBill();return}
 	if(t.id==='bc-ship'){$('#bc-adr').hidden=!t.checked&&!$('#bc-addr').value&&!$('#bc-city').value;bcRead();return}
-	if(t.id==='bl-ph'&&t.value.replace(/\D/g,'').length>=9&&!$('#bc-name').value.trim()){bcRead();api(C.base+'bill-customers?s='+encodeURIComponent(t.value.replace(/\D/g,''))).then(function(l){if(l.length===1){var c=l[0];$('#bc-name').value=c.name||'';if(!$('#bc-addr').value)$('#bc-addr').value=c.addr||'';if(!$('#bc-city').value)$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;bcRead();toast(T('זוהה לקוח קיים: ')+(c.name||''))}}).catch(function(){});return}
+	if(t.id==='bl-ph'&&t.value.replace(/\D/g,'').length>=9&&!$('#bc-name').value.trim()){bcRead();api(C.base+'bill-customers?s='+encodeURIComponent(t.value.replace(/\D/g,''))).then(function(l){if(l.length===1){var c=l[0];BCUST.uid=c.uid||0;BCUST.phone=$('#bl-ph').value.trim();$('#bc-name').value=c.name||'';if(!$('#bc-addr').value)$('#bc-addr').value=c.addr||'';if(!$('#bc-city').value)$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;var keep=BCUST.uid;bcRead();if(c.uid&&keep){BCUST.uid=keep;bcSave()}toast(T('זוהה לקוח קיים: ')+(c.name||''));showBill()}}).catch(function(){});return}
 	if(t.closest&&t.closest('.bcust')){bcRead();return}
 	if(t.id==='bl-dv'){var v=parseFloat(t.value.replace(',','.'));BDISC.v=v>0?v:0;bdSave();showBill()}});
 document.addEventListener('keydown',function(e){if(view==='bill'&&e.target.id==='bl-q'&&e.key==='Enter')billSearch();if(view==='bill'&&e.target.id==='bc-find'&&e.key==='Enter'){e.preventDefault();custFind()}});
@@ -1896,7 +1896,7 @@ function custFind(){var q=$('#bc-find').value.trim(),r=$('#bc-res');if(q.length<
 var BLS={s:'',st:''};
 function loadBills(){var h='<div class="box"><div class="bhd"><h3>'+T('חשבונות')+'</h3><button type="button" class="btn" id="bs-back">🧾 '+T('לחשבון')+'</button></div><div class="srow" style="margin-top:6px"><input id="bs-q" type="search" placeholder="'+T('חיפוש לפי מספר, שם או טלפון')+'" value="'+esc(BLS.s)+'"><button type="button" class="btn" id="bs-go">'+T('חפש')+'</button></div><select id="bs-st" class="bsst"><option value="">'+T('כל הסטטוסים')+'</option>'+Object.keys(BSTS).map(function(k){return '<option value="'+k+'"'+(BLS.st===k?' selected':'')+'>'+T(BSTS[k])+'</option>'}).join('')+'</select><button type="button" class="btn full" id="bs-xls" style="margin-top:8px">⬇️ '+T('הורדת אקסל (גיבוי כל החשבונות)')+'</button></div><div id="bs-l"><div class="ld">'+T('טוען...')+'</div></div>';$('#vw').innerHTML=h;billsFetch(1)}
 function billsFetch(pg){var qp=new URLSearchParams({page:pg,per_page:30});if(BLS.s)qp.set('s',BLS.s);if(BLS.st)qp.set('status',BLS.st);api(C.base+'bills?'+qp).then(function(d){if(view!=='bills')return;var el=$('#bs-l');var h=d.items.map(function(b){var c=b.cust||{};return '<div class="box bl brow" data-bo="'+b.id+'"><div class="bln"><b>'+T('חשבון מס׳')+' '+b.no+'</b><b>₪'+money(b.t)+'</b></div><div class="mut">'+esc(fmtT(b.created))+(c.name?' · '+esc(c.name):'')+(c.phone?' · <span dir="ltr">'+esc(c.phone)+'</span>':'')+(c.ship?' · 🚚':'')+'</div><div class="mut">'+T('נפתח ע״י')+' '+esc(b.user||'—')+(b.luser&&b.luser!==b.user?' · '+T('עודכן לאחרונה ע״י')+' '+esc(b.luser):'')+'</div><span class="tg'+(b.status==='cancel'?' dr':'')+'">'+T(BSTS[b.status]||b.status)+'</span></div>'}).join('');if(pg===1)el.innerHTML=h||'<div class="ld">'+T('אין חשבונות שמורים עדיין')+'</div>';else el.insertAdjacentHTML('beforeend',h);var mb=el.querySelector('.bsmore');if(mb)mb.remove();if(pg<(d.pages||1))el.insertAdjacentHTML('beforeend','<button type="button" class="btn full bsmore" data-pg="'+(pg+1)+'">'+T('טען עוד')+' ('+d.total+')</button>')}).catch(function(e){$('#bs-l').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
-function billOpen(id){var m=$('#modal');api(C.base+'bills/'+id).then(function(b){var c=b.cust||{};var h='<div class="mbox bdet"><h3>'+T('חשבון מס׳')+' '+b.no+' · ₪'+money(b.t)+'</h3><div class="mut">'+esc(fmtT(b.created))+' · '+T('נפתח ע״י')+' '+esc(b.user||'—')+(b.luser&&b.luser!==b.user?' · '+T('עודכן לאחרונה ע״י')+' '+esc(b.luser):'')+'</div>'+(c.name||c.phone||c.addr?'<div class="mut">'+[c.name,c.phone,[c.addr,c.city].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' · ')+(c.ship?' · 🚚 '+T('משלוח'):'')+'</div>':'')+(c.notes?'<div class="mut">'+esc(c.notes)+'</div>':'')+'<div class="blines">'+(b.lines||[]).map(function(l){return '<div>'+esc(l.n)+' ×'+l.q+(l.p!=null?' · ₪'+money(l.p):'')+'</div>'}).join('')+'</div>'+(b.d>0?'<div class="mut">'+T('הנחה')+' ₪'+money(b.d)+'</div>':'')+'<b>'+T('סטטוס')+'</b><div class="bsts">'+Object.keys(BSTS).map(function(k){return '<button type="button" class="btn'+(b.status===k?' pri':'')+'" data-bst="'+k+'" data-bid="'+b.id+'">'+T(BSTS[k])+'</button>'}).join('')+'</div><div class="bact"><button type="button" class="btn" data-bedit="'+b.id+'">✏️ '+T('פתח בחשבון')+'</button><a class="btn" href="'+esc(b.url)+'">🖨️ '+T('הדפסה / PDF')+'</a></div><details><summary>'+T('היסטוריה')+'</summary>'+(b.hist||[]).slice().reverse().map(function(x){return '<div class="mut">'+esc(fmtT(x.t))+' · '+esc(x.u||'')+' · '+esc(x.x)+'</div>'}).join('')+'</details><button type="button" class="btn full" data-a="0" style="margin-top:8px">'+T('סגור')+'</button></div>';m.innerHTML=h;m.className='modal on';m.onclick=function(e){var t=e.target;if(t===m||t.closest('[data-a]')){m.className='modal';return}var s=t.closest('[data-bst]');if(s){api(C.base+'bills/'+s.dataset.bid+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s.dataset.bst})}).then(function(x){if(BCUR.id===x.id){BCUR.status=x.status;bcSave()}toast(T('סטטוס עודכן'));billOpen(x.id);billsFetch(1)}).catch(function(e){toast(e.message,1)});return}var ed=t.closest('[data-bedit]');if(ed){var go=function(){BILL=b.lines||[];BDISC=b.disc||{v:0,t:'%'};BCUST=b.cust||{};BPH=BCUST.phone||'';BCUR={id:b.id,no:b.no,url:b.url,status:b.status};billSave();bdSave();bcSave();m.className='modal';setView('bill')};if(BILL.length&&BCUR.id!==b.id)ask(T('בחשבון הפתוח יש מוצרים שלא נשמרו כחשבון זה. להחליף?'),T('החלף'),1).then(function(ok){if(ok)go()});else go()}}}).catch(function(e){toast(e.message,1)})}
+function billOpen(id){var m=$('#modal');api(C.base+'bills/'+id).then(function(b){var c=b.cust||{};var h='<div class="mbox bdet"><h3>'+T('חשבון מס׳')+' '+b.no+' · ₪'+money(b.t)+'</h3><div class="mut">'+esc(fmtT(b.created))+' · '+T('נפתח ע״י')+' '+esc(b.user||'—')+(b.luser&&b.luser!==b.user?' · '+T('עודכן לאחרונה ע״י')+' '+esc(b.luser):'')+'</div>'+(c.name||c.phone||c.addr?'<div class="mut">'+[c.name,c.phone,[c.addr,c.city].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' · ')+(c.ship?' · 🚚 '+T('משלוח'):'')+'</div>':'')+(c.notes?'<div class="mut">'+esc(c.notes)+'</div>':'')+'<div class="blines">'+(b.lines||[]).map(function(l){return '<div>'+esc(l.n)+' ×'+l.q+(l.p!=null?' · ₪'+money(l.p):'')+'</div>'}).join('')+'</div>'+(b.d>0?'<div class="mut">'+T('הנחה')+' ₪'+money(b.d)+'</div>':'')+'<b>'+T('סטטוס')+'</b><div class="bsts">'+Object.keys(BSTS).map(function(k){return '<button type="button" class="btn'+(b.status===k?' pri':'')+'" data-bst="'+k+'" data-bid="'+b.id+'">'+T(BSTS[k])+'</button>'}).join('')+'</div><div class="bact"><button type="button" class="btn" data-bedit="'+b.id+'">✏️ '+T('פתח בחשבון')+'</button><a class="btn" href="'+esc(b.url)+'">🖨️ '+T('הדפסה / PDF')+'</a></div><details><summary>'+T('היסטוריה')+'</summary>'+(b.hist||[]).slice().reverse().map(function(x){return '<div class="mut">'+esc(fmtT(x.t))+' · '+esc(x.u||'')+' · '+esc(x.x)+'</div>'}).join('')+'</details><button type="button" class="btn full" data-a="0" style="margin-top:8px">'+T('סגור')+'</button></div>';m.innerHTML=h;m.className='modal on';m.onclick=function(e){var t=e.target;if(t===m||t.closest('[data-a]')){m.className='modal';return}var s=t.closest('[data-bst]');if(s){api(C.base+'bills/'+s.dataset.bid+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s.dataset.bst})}).then(function(x){if(BCUR.id===x.id){BCUR.status=x.status;bcSave()}toast(T('סטטוס עודכן'));billOpen(x.id);billsFetch(1)}).catch(function(e){toast(e.message,1)});return}var ed=t.closest('[data-bedit]');if(ed){var go=function(){BILL=b.lines||[];BDISC=b.disc||{v:0,t:'%'};BCUST=b.cust||{};BPH=BCUST.phone||'';BCUR={id:b.id,no:b.no,url:b.url,status:b.status,earn:b.earn,earned:b.earned,pts:b.pts};billSave();bdSave();bcSave();m.className='modal';setView('bill')};if(BILL.length&&BCUR.id!==b.id)ask(T('בחשבון הפתוח יש מוצרים שלא נשמרו כחשבון זה. להחליף?'),T('החלף'),1).then(function(ok){if(ok)go()});else go()}}}).catch(function(e){toast(e.message,1)})}
 document.addEventListener('click',function(e){if(view!=='bills')return;var t=e.target;
 	if(t.closest('#bs-back')){setView('bill');return}
 	if(t.closest('#bs-go')){BLS.s=$('#bs-q').value.trim();billsFetch(1);return}
@@ -2013,6 +2013,7 @@ function pp_bill_clean( $in ) {
 		'addr'  => sanitize_text_field( (string) ( $c['addr'] ?? '' ) ),
 		'city'  => sanitize_text_field( (string) ( $c['city'] ?? '' ) ),
 		'ship'  => ! empty( $c['ship'] ),
+		'uid'   => (int) ( $c['uid'] ?? 0 ),
 		'notes' => sanitize_textarea_field( (string) ( $c['notes'] ?? '' ) ),
 	);
 	$sub = 0;
@@ -2040,6 +2041,15 @@ function pp_bill_get( $id ) {
 	$b['hist']    = (array) get_post_meta( $p->ID, '_pp_bill_hist', true );
 	$lh           = $b['hist'] ? end( $b['hist'] ) : null;
 	$b['luser']   = is_array( $lh ) ? (string) ( $lh['u'] ?? '' ) : '';
+	$b['order']   = (int) get_post_meta( $p->ID, '_pp_bill_order', true );
+	$uid          = (int) ( $b['cust']['uid'] ?? 0 );
+	if ( $uid && function_exists( 'pp_rw_points' ) && defined( 'PP_RW_SHEKELS_PER_POINT' ) ) {
+		$o         = $b['order'] ? wc_get_order( $b['order'] ) : null;
+		$e         = $o ? (int) $o->get_meta( 'pp_rw_earned' ) : 0;
+		$b['earn'] = $e > 0 ? $e : (int) floor( max( 0, (float) ( $b['t'] ?? 0 ) ) / PP_RW_SHEKELS_PER_POINT );
+		$b['earned'] = $e > 0;
+		$b['pts']  = pp_rw_points( $uid );
+	}
 	return $b;
 }
 function pp_bill_hist( $id, $txt ) {
@@ -2050,6 +2060,7 @@ function pp_bill_hist( $id, $txt ) {
 }
 function pp_bill_save( WP_REST_Request $r ) {
 	$b  = pp_bill_clean( $r->get_json_params() );
+	$b['cust']['uid'] = pp_bill_link_user( $b['cust'] );
 	$id = (int) $r['id'];
 	if ( ! $b['lines'] ) { return new WP_Error( 'pp_bad', 'החשבון ריק', array( 'status' => 400 ) ); }
 	if ( $id ) {
@@ -2070,6 +2081,7 @@ function pp_bill_save( WP_REST_Request $r ) {
 		update_post_meta( $id, '_pp_bill', wp_slash( wp_json_encode( $b, JSON_UNESCAPED_UNICODE ) ) );
 		pp_bill_hist( $id, 'נפתח חשבון – סה״כ ₪' . $b['t'] );
 	}
+	pp_bill_sync_order( $id );
 	return pp_bill_get( $id );
 }
 function pp_bill_status( WP_REST_Request $r ) {
@@ -2079,6 +2091,7 @@ function pp_bill_status( WP_REST_Request $r ) {
 	if ( ! pp_bill_get( $id ) || ! isset( $S[ $st ] ) ) { return new WP_Error( 'pp_bad', 'בקשה לא תקינה', array( 'status' => 400 ) ); }
 	update_post_meta( $id, '_pp_bill_st', $st );
 	pp_bill_hist( $id, 'סטטוס: ' . $S[ $st ] );
+	pp_bill_sync_order( $id );
 	return pp_bill_get( $id );
 }
 function pp_bill_list( WP_REST_Request $r ) {
@@ -2187,7 +2200,7 @@ function pp_bill_customers( WP_REST_Request $r ) {
 		$u = get_userdata( $uid );
 		if ( ! $u || array_intersect( (array) $u->roles, array( 'administrator', 'pp_price_editor', 'shop_manager' ) ) ) { continue; }
 		$nm = trim( get_user_meta( $uid, 'billing_first_name', true ) . ' ' . get_user_meta( $uid, 'billing_last_name', true ) ) ?: $u->display_name;
-		$add( array( 'name' => $nm, 'phone' => (string) get_user_meta( $uid, 'billing_phone', true ), 'addr' => trim( get_user_meta( $uid, 'shipping_address_1', true ) ?: get_user_meta( $uid, 'billing_address_1', true ) ), 'city' => (string) ( get_user_meta( $uid, 'shipping_city', true ) ?: get_user_meta( $uid, 'billing_city', true ) ), 'email' => $u->user_email, 'src' => 'site' ) );
+		$add( array( 'name' => $nm, 'phone' => (string) get_user_meta( $uid, 'billing_phone', true ), 'addr' => trim( get_user_meta( $uid, 'shipping_address_1', true ) ?: get_user_meta( $uid, 'billing_address_1', true ) ), 'city' => (string) ( get_user_meta( $uid, 'shipping_city', true ) ?: get_user_meta( $uid, 'billing_city', true ) ), 'email' => $u->user_email, 'src' => 'site', 'uid' => (int) $uid ) );
 	}
 	$bills = get_posts( array( 'post_type' => 'pp_bill', 'post_status' => 'publish', 'numberposts' => 500, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) );
 	foreach ( $bills as $bid ) {
@@ -2204,3 +2217,136 @@ function pp_bill_customers( WP_REST_Request $r ) {
 add_action( 'rest_api_init', function () {
 	register_rest_route( 'pp/v1', '/bill-customers', array( 'methods' => 'GET', 'permission_callback' => function () { return pp_can_prices(); }, 'callback' => 'pp_bill_customers' ) );
 } );
+
+/* ---------- סנכרון חשבון של לקוח רשום להזמנות שלו באתר (ולנקודות) ---------- */
+function pp_bill_is_customer( $uid ) {
+	$u = $uid ? get_userdata( $uid ) : null;
+	return $u && ! array_intersect( (array) $u->roles, array( 'administrator', 'pp_price_editor', 'shop_manager', 'editor', 'author' ) );
+}
+function pp_bill_link_user( $c ) {
+	$uid = (int) ( $c['uid'] ?? 0 );
+	if ( $uid && pp_bill_is_customer( $uid ) ) { return $uid; }
+	$d = preg_replace( '/\D/', '', (string) ( $c['phone'] ?? '' ) );
+	if ( strlen( $d ) < 9 ) { return 0; }
+	$tail = substr( $d, -9 );
+	$ids  = get_users( array( 'meta_query' => array( array( 'key' => 'billing_phone', 'value' => $tail, 'compare' => 'LIKE' ) ), 'fields' => 'ID', 'number' => 5 ) );
+	$hit  = array();
+	foreach ( $ids as $i ) {
+		if ( pp_bill_is_customer( $i ) && substr( preg_replace( '/\D/', '', (string) get_user_meta( $i, 'billing_phone', true ) ), -9 ) === $tail ) { $hit[] = (int) $i; }
+	}
+	return 1 === count( $hit ) ? $hit[0] : 0;
+}
+function pp_bill_sync_order( $id ) {
+	$b = pp_bill_get( $id );
+	if ( ! $b ) { return; }
+	$uid = (int) ( $b['cust']['uid'] ?? 0 );
+	$oid = (int) $b['order'];
+	$o   = $oid ? wc_get_order( $oid ) : null;
+	if ( ! $uid || ! pp_bill_is_customer( $uid ) ) {
+		if ( $o && ! $o->has_status( 'cancelled' ) ) { $o->update_status( 'cancelled', 'החשבון בחנות כבר לא משויך ללקוח הזה' ); }
+		return;
+	}
+	$map = array( 'open' => 'on-hold', 'sent' => 'on-hold', 'shipped' => 'processing', 'paid' => 'completed', 'cancel' => 'cancelled' );
+	$to  = $map[ $b['status'] ] ?? 'on-hold';
+	if ( ! $o ) {
+		if ( 'cancel' === $b['status'] ) { return; }
+		$o = wc_create_order( array( 'customer_id' => $uid, 'created_via' => 'pp_store' ) );
+		if ( is_wp_error( $o ) ) { return; }
+		update_post_meta( $id, '_pp_bill_order', $o->get_id() );
+		$o->update_meta_data( '_pp_bill_id', $id );
+	} elseif ( (int) $o->get_customer_id() !== $uid ) {
+		$o->set_customer_id( $uid );
+	}
+	$c    = $b['cust'];
+	$ship = ! empty( $c['ship'] );
+	// שורות – בונים מחדש לפי החשבון
+	foreach ( $o->get_items( array( 'line_item', 'fee' ) ) as $iid => $it ) { $o->remove_item( $iid ); }
+	foreach ( (array) $b['lines'] as $l ) {
+		$lt = null === $l['p'] ? 0 : ( ( $l['dq'] >= 2 && $l['dp'] > 0 && $l['q'] >= $l['dq'] ) ? floor( $l['q'] / $l['dq'] ) * $l['dp'] + ( $l['q'] % $l['dq'] ) * $l['p'] : $l['p'] * $l['q'] );
+		$pr = wc_get_product( $l['vid'] ? $l['vid'] : $l['id'] );
+		if ( $pr ) {
+			$o->add_product( $pr, $l['q'], array( 'subtotal' => $lt, 'total' => $lt ) );
+		} else {
+			$f = new WC_Order_Item_Fee();
+			$f->set_name( $l['n'] . ' ×' . $l['q'] );
+			$f->set_total( $lt );
+			$o->add_item( $f );
+		}
+	}
+	if ( ( $b['d'] ?? 0 ) > 0 ) {
+		$f = new WC_Order_Item_Fee();
+		$f->set_name( 'הנחה בחנות' . ( '%' === ( $b['disc']['t'] ?? '' ) ? ' (' . $b['disc']['v'] . '%)' : '' ) );
+		$f->set_total( -1 * $b['d'] );
+		$f->set_tax_status( 'none' );
+		$o->add_item( $f );
+	}
+	$nm = explode( ' ', trim( (string) $c['name'] ), 2 );
+	if ( $c['name'] ) { $o->set_billing_first_name( $nm[0] ); $o->set_billing_last_name( $nm[1] ?? '' ); }
+	if ( $c['phone'] ) { $o->set_billing_phone( $c['phone'] ); }
+	if ( $ship ) {
+		$o->set_shipping_first_name( $nm[0] ?? '' ); $o->set_shipping_last_name( $nm[1] ?? '' );
+		$o->set_shipping_address_1( (string) $c['addr'] ); $o->set_shipping_city( (string) $c['city'] ); $o->set_shipping_country( 'IL' );
+	}
+	$chan = $ship ? 'הזמנה הביתה דרך החנות' : 'נרכש בחנות';
+	$o->update_meta_data( '_pp_channel', $chan );
+	$o->update_meta_data( '_pp_bill_no', (int) $b['no'] );
+	$o->set_payment_method_title( $chan );
+	if ( $c['notes'] ) { $o->set_customer_note( $c['notes'] ); }
+	$o->calculate_totals( false );
+	// המלאי לא יורד מחשבונות החנות (כמו בחשבון רגיל)
+	$o->get_data_store()->set_stock_reduced( $o->get_id(), true );
+	$o->save();
+	if ( ! $o->has_status( $to ) ) {
+		$o->update_status( $to, $chan . ' – חשבון מס׳ ' . (int) $b['no'] );
+	}
+	if ( ! get_post_meta( $id, '_pp_bill_synced', true ) ) {
+		update_post_meta( $id, '_pp_bill_synced', 1 );
+		pp_bill_hist( $id, 'נרשם בחשבון הלקוח באתר – הזמנה #' . $o->get_order_number() );
+	}
+}
+/* בלי מיילים אוטומטיים של WooCommerce על הזמנות שנוצרו מהחנות (החשבון נשלח בוואטסאפ) */
+/* נשלחים ללקוח רק: "בטיפול" (משלוח יצא) ו"הושלמה" (שולם) – עם עדכון נקודות */
+foreach ( array( 'new_order', 'cancelled_order', 'failed_order', 'customer_on_hold_order', 'customer_refunded_order', 'customer_invoice' ) as $pp_eid ) {
+	add_filter( 'woocommerce_email_enabled_' . $pp_eid, function ( $on, $o ) {
+		return ( $o instanceof WC_Order && 'pp_store' === $o->get_created_via() ) ? false : $on;
+	}, 20, 2 );
+}
+/* הצגת מקור ההזמנה ללקוח (החשבון שלי) ולמנהל */
+add_action( 'woocommerce_order_details_after_order_table', function ( $o ) {
+	if ( $o && 'pp_store' === $o->get_created_via() ) {
+		echo '<p class="pp-chan"><strong>' . esc_html( $o->get_meta( '_pp_channel' ) ) . '</strong> – חשבון מס׳ ' . (int) $o->get_meta( '_pp_bill_no' ) . '</p>';
+	}
+} );
+add_action( 'woocommerce_admin_order_data_after_order_details', function ( $o ) {
+	if ( $o && 'pp_store' === $o->get_created_via() ) {
+		echo '<p class="form-field form-field-wide"><strong>' . esc_html( $o->get_meta( '_pp_channel' ) ) . '</strong> – חשבון מס׳ ' . (int) $o->get_meta( '_pp_bill_no' ) . '</p>';
+	}
+} );
+add_filter( 'woocommerce_my_account_my_orders_columns', function ( $c ) {
+	$n = array();
+	foreach ( $c as $k => $v ) { $n[ $k ] = $v; if ( 'order-date' === $k ) { $n['pp-chan'] = 'איפה'; } }
+	return $n;
+} );
+add_action( 'woocommerce_my_account_my_orders_column_pp-chan', function ( $o ) {
+	echo esc_html( 'pp_store' === $o->get_created_via() ? $o->get_meta( '_pp_channel' ) : 'באתר' );
+} );
+
+add_action( 'woocommerce_email_after_order_table', function ( $o, $sent_to_admin ) {
+	if ( $sent_to_admin || ! ( $o instanceof WC_Order ) || 'pp_store' !== $o->get_created_via() ) { return; }
+	echo '<p style="margin:12px 0"><strong>' . esc_html( $o->get_meta( '_pp_channel' ) ) . '</strong> – חשבון מס׳ ' . (int) $o->get_meta( '_pp_bill_no' ) . '</p>';
+	if ( $o->has_status( 'processing' ) && $o->get_shipping_address_1() ) {
+		echo '<p>המשלוח בדרך אליכם – המשלוח מגיע עד 3 ימים מההזמנה.</p>';
+	}
+	$uid = $o->get_user_id();
+	if ( $uid && function_exists( 'pp_rw_points' ) && defined( 'PP_RW_SHEKELS_PER_POINT' ) ) {
+		$e   = (int) $o->get_meta( 'pp_rw_earned' );
+		$pts = $e > 0 ? $e : (int) floor( pp_rw_order_base( $o ) / PP_RW_SHEKELS_PER_POINT );
+		$bal = pp_rw_points( $uid );
+		if ( $o->has_status( 'completed' ) ) {
+			if ( $e <= 0 && $pts > 0 ) { $bal += $pts; }
+			echo '<div style="padding:12px;background:#e7f4ec;border-radius:8px;margin:10px 0">⭐ <strong>מועדון הנקודות:</strong> נצברו לכם ' . (int) $pts . ' נקודות על הרכישה. יתרת הנקודות שלכם: <strong>' . (int) $bal . '</strong> (כל נקודה = 1 ₪ הנחה בהזמנה הבאה באתר).</div>';
+		} elseif ( $pts > 0 ) {
+			echo '<div style="padding:12px;background:#e7f4ec;border-radius:8px;margin:10px 0">⭐ <strong>מועדון הנקודות:</strong> על הרכישה הזו ייצברו ' . (int) $pts . ' נקודות כשהיא תושלם. יתרה נוכחית: <strong>' . (int) $bal . '</strong>.</div>';
+		}
+	}
+}, 20, 2 );
