@@ -38,6 +38,18 @@ add_action( 'init', function () {
 	}
 	update_option( 'pp_act_clean_v', '4' );
 }, 30 );
+/* התראת מלאי נמוך: נשלחת כשמלאי יורד בהזמנה. בהזנה ידנית באפליקציה (ספירת מלאי) לא נשלחת. */
+function pp_stock_mail_from_app() {
+	$u = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+	return false !== strpos( $u, '/pp/v1/' ) || false !== strpos( $u, 'pp%2Fv1%2F' );
+}
+add_filter( 'woocommerce_should_send_low_stock_notification', function ( $send ) { return pp_stock_mail_from_app() ? false : $send; } );
+add_filter( 'woocommerce_should_send_no_stock_notification', function ( $send ) { return pp_stock_mail_from_app() ? false : $send; } );
+add_action( 'init', function () {
+	if ( '1' === get_option( 'pp_low_stock_v' ) ) { return; }
+	update_option( 'woocommerce_notify_low_stock_amount', 10 );
+	update_option( 'pp_low_stock_v', '1' );
+}, 30 );
 function pp_can_edit_products() {
 	return current_user_can( 'edit_products' ) || current_user_can( 'pp_edit_products' );
 }
