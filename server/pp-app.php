@@ -78,6 +78,19 @@ add_action( 'rest_api_init', function () {
 		array( 'methods' => 'GET', 'permission_callback' => function () { return pp_can_prices(); }, 'callback' => 'pp_scan_queue_get' ),
 		array( 'methods' => 'POST', 'permission_callback' => function () { return pp_can_edit_products(); }, 'callback' => 'pp_scan_queue_post' ),
 	) );
+	register_rest_route( 'pp/v1', '/suppliers', array(
+		array( 'methods' => 'GET', 'permission_callback' => function () { return pp_can_prices(); }, 'callback' => function () { return array_values( pp_suppliers() ); } ),
+		array( 'methods' => 'POST', 'permission_callback' => function () { return pp_can_edit_products(); }, 'callback' => 'pp_suppliers_post' ),
+	) );
+	register_rest_route( 'pp/v1', '/reorder', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return pp_can_prices(); },
+		'callback'            => 'pp_reorder_get',
+	) );
+	register_rest_route( 'pp/v1', '/po', array(
+		array( 'methods' => 'GET', 'permission_callback' => function () { return pp_can_prices(); }, 'callback' => function () { return array_reverse( (array) get_option( 'pp_po', array() ) ); } ),
+		array( 'methods' => 'POST', 'permission_callback' => function () { return pp_can_edit_products(); }, 'callback' => 'pp_po_post' ),
+	) );
 	register_rest_route( 'pp/v1', '/scan-log', array(
 		'methods'             => 'GET',
 		'permission_callback' => function () { return current_user_can( 'manage_woocommerce' ); },
@@ -419,6 +432,9 @@ function pp_app_item_data( $p ) {
 	$brand = wp_get_post_terms( $id, 'product_brand', array( 'fields' => 'ids' ) );
 	$tags  = wp_get_post_terms( $id, 'product_tag', array( 'fields' => 'names' ) );
 	$row['sku']       = $p->get_sku();
+	$row['sup']       = (string) get_post_meta( $id, '_pp_sup', true );
+	$row['min']       = get_post_meta( $id, '_pp_min', true );
+	$row['oq']        = get_post_meta( $id, '_pp_oq', true );
 	$row['gtin']      = method_exists( $p, 'get_global_unique_id' ) ? $p->get_global_unique_id() : '';
 	$row['imgs']      = $imgs;
 	$row['short']     = wpautop( $p->get_short_description() );
@@ -447,6 +463,8 @@ function pp_app_item_data( $p ) {
 			$av[ $ak ] = html_entity_decode( $disp, ENT_QUOTES, 'UTF-8' );
 		}
 		$row['vars'][ $k ]['sku']    = $v->get_sku();
+		$row['vars'][ $k ]['min']    = get_post_meta( $v->get_id(), '_pp_min', true );
+		$row['vars'][ $k ]['oq']     = get_post_meta( $v->get_id(), '_pp_oq', true );
 		$row['vars'][ $k ]['gtin']   = method_exists( $v, 'get_global_unique_id' ) ? $v->get_global_unique_id() : '';
 		$row['vars'][ $k ]['stock']  = $v->get_stock_status();
 		$row['vars'][ $k ]['qty']    = ( 'yes' === $v->get_manage_stock( 'edit' ) || true === $v->get_manage_stock( 'edit' ) ) ? $v->get_stock_quantity() : null;
@@ -732,6 +750,85 @@ function pp_app_gtin_batch( $r ) {
 	}
 	return $res;
 }
+/* ---- ספקים, מלאי מינימום והזמנות לספקים ---- */
+function pp_suppliers() { $l = get_option( 'pp_suppliers', array() ); return is_array( $l ) ? $l : array(); }
+function pp_suppliers_post( $r ) {
+	$l  = pp_suppliers();
+	$op = (string) $r['op'];
+	if ( 'del' === $op ) {
+		$id = (string) $r['id'];
+		unset( $l[ $id ] );
+	} else {
+		$name = trim( wp_strip_all_tags( (string) $r['name'] ) );
+		if ( '' === $name ) { return new WP_Error( 'pp_bad', 'יש להזין שם ספק', array( 'status' => 400 ) ); }
+		$id = (string) $r['id'];
+		if ( '' === $id || ! isset( $l[ $id ] ) ) { $id = 's' . substr( md5( $name . microtime() ), 0, 8 ); }
+		$l[ $id ] = array(
+			'id'      => $id,
+			'name'    => $name,
+			'contact' => trim( wp_strip_all_tags( (string) $r['contact'] ) ),
+			'phone'   => preg_replace( '/[^\d+]/', '', (string) $r['phone'] ),
+			'email'   => sanitize_email( (string) $r['email'] ),
+			'notes'   => trim( wp_strip_all_tags( (string) $r['notes'] ) ),
+		);
+		pp_act( 0, 'ספקים', ( '' === (string) $r['id'] ? 'הוסיף ספק: ' : 'עדכן ספק: ' ) . $name );
+	}
+	update_option( 'pp_suppliers', $l, false );
+	return array_values( $l );
+}
+/* מוצרים וגדלים שהמלאי שלהם הגיע למינימום, מקובצים לפי ספק */
+function pp_reorder_get() {
+	global $wpdb;
+	$ids = $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_pp_min' AND meta_value <> ''" );
+	$sl  = pp_suppliers();
+	$g   = array();
+	foreach ( array_unique( array_map( 'intval', $ids ) ) as $oid ) {
+		$o = wc_get_product( $oid );
+		if ( ! $o || 'trash' === get_post_status( $oid ) || ! $o->managing_stock() ) { continue; }
+		$min = (int) get_post_meta( $oid, '_pp_min', true );
+		$qty = (int) $o->get_stock_quantity();
+		if ( $qty > $min ) { continue; }
+		$isv = $o->is_type( 'variation' );
+		$pid = $isv ? (int) $o->get_parent_id() : $oid;
+		if ( 'trash' === get_post_status( $pid ) ) { continue; }
+		$sup = (string) get_post_meta( $pid, '_pp_sup', true );
+		if ( '' !== $sup && ! isset( $sl[ $sup ] ) ) { $sup = ''; }
+		$oq  = get_post_meta( $oid, '_pp_oq', true );
+		$oq  = '' === $oq ? max( 1, $min * 2 - $qty ) : (int) $oq;
+		$cost = get_post_meta( $oid, '_pp_cost', true );
+		if ( ! isset( $g[ $sup ] ) ) { $g[ $sup ] = array( 'sup' => $sup ? $sl[ $sup ] : null, 'items' => array() ); }
+		$g[ $sup ]['items'][] = array(
+			'id'    => $pid,
+			'vid'   => $isv ? $oid : 0,
+			'name'  => html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ) . ( $isv ? ' – ' . pp_var_label( $o ) : '' ),
+			'sku'   => $o->get_sku(),
+			'gtin'  => method_exists( $o, 'get_global_unique_id' ) ? $o->get_global_unique_id() : '',
+			'qty'   => $qty,
+			'min'   => $min,
+			'oq'    => $oq,
+			'cost'  => '' === $cost ? null : (float) $cost,
+		);
+	}
+	foreach ( $g as $k => $x ) { usort( $g[ $k ]['items'], function ( $a, $b ) { return strcmp( $a['name'], $b['name'] ); } ); }
+	return array_values( $g );
+}
+/* רישום הזמנה שנשלחה לספק (השליחה עצמה – מהטלפון, באישור המשתמש) */
+function pp_po_post( $r ) {
+	$l   = (array) get_option( 'pp_po', array() );
+	$u   = wp_get_current_user();
+	$sup = (string) $r['sup'];
+	$sl  = pp_suppliers();
+	$items = array();
+	foreach ( (array) $r['items'] as $it ) {
+		$items[] = array( 'name' => wp_strip_all_tags( (string) $it['name'] ), 'q' => (int) $it['q'], 'c' => ( isset( $it['c'] ) && '' !== $it['c'] && null !== $it['c'] ) ? (float) $it['c'] : null );
+	}
+	$po  = array( 'n' => count( $l ) + 1, 't' => current_time( 'mysql' ), 'u' => $u ? $u->display_name : '', 'sup' => $sup, 'sname' => isset( $sl[ $sup ] ) ? $sl[ $sup ]['name'] : '', 'via' => sanitize_key( (string) $r['via'] ), 'items' => $items, 'total' => (float) $r['total'] );
+	$l[] = $po;
+	if ( count( $l ) > 500 ) { $l = array_slice( $l, -500 ); }
+	update_option( 'pp_po', $l, false );
+	pp_act( 0, 'הזמנות לספקים', 'הזמנה #' . $po['n'] . ' לספק ' . $po['sname'] . ' (' . count( $items ) . ' פריטים)' );
+	return $po;
+}
 function pp_app_item( $r ) {
 	$p = wc_get_product( (int) $r['id'] );
 	if ( ! $p ) { return new WP_Error( 'nf', 'המוצר לא נמצא', array( 'status' => 404 ) ); }
@@ -820,6 +917,18 @@ function pp_app_set_field( $p, $f, $v ) {
 			$p->set_weight( wc_format_decimal( (string) $v ) );
 			$p->save();
 			return 'שינה משקל ל-' . ( '' === (string) $v ? 'ריק' : $v . ' ק"ג' );
+		case 'sup':
+			$sl = pp_suppliers();
+			$v  = (string) $v;
+			if ( '' !== $v && ! isset( $sl[ $v ] ) ) { throw new Exception( 'ספק לא מוכר' ); }
+			update_post_meta( $id, '_pp_sup', $v );
+			return '' === $v ? 'הסיר ספק' : 'קבע ספק: ' . $sl[ $v ]['name'];
+		case 'min':
+		case 'oq':
+			$v = trim( (string) $v );
+			if ( '' !== $v && ( ! is_numeric( $v ) || $v < 0 ) ) { throw new Exception( 'יש להזין מספר' ); }
+			update_post_meta( $id, 'min' === $f ? '_pp_min' : '_pp_oq', '' === $v ? '' : (int) $v );
+			return ( 'min' === $f ? 'מלאי מינימום להזמנה: ' : 'כמות להזמנה מהספק: ' ) . ( '' === $v ? 'ריק' : (int) $v );
 		case 'qty':
 			if ( '' === trim( (string) $v ) ) {
 				$p->set_manage_stock( false );
@@ -1052,6 +1161,13 @@ function pp_app_var_set( $p, $vid, $f, $val ) {
 			$v->set_weight( wc_format_decimal( (string) $val ) );
 			$m = 'שינה משקל של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val . ' ק"ג' );
 			break;
+		case 'min':
+		case 'oq':
+			$val = trim( (string) $val );
+			if ( '' !== $val && ( ! is_numeric( $val ) || $val < 0 ) ) { throw new Exception( 'יש להזין מספר' ); }
+			update_post_meta( $v->get_id(), 'min' === $f ? '_pp_min' : '_pp_oq', '' === $val ? '' : (int) $val );
+			$m = ( 'min' === $f ? 'מלאי מינימום להזמנה של "' : 'כמות להזמנה של "' ) . $label . '": ' . ( '' === $val ? 'ריק' : (int) $val );
+			return $m;
 		case 'stock':
 			$s = ( 'outofstock' === $val ) ? 'outofstock' : 'instock';
 			$v->set_stock_status( $s );
@@ -1190,7 +1306,7 @@ button,input,select,textarea{font:inherit}
 .all-on .flt .stw{display:block}
 .flt label.ck{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px;min-height:36px}
 .flt label.ck input{width:20px;height:20px}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:0 0 8px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 8px}
 .tabs button{border:0;border-radius:10px;padding:8px 2px;min-height:40px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:12.5px;cursor:pointer}
 .tabs button.on{background:#fff;color:#1f6b4f}
 .on-det .tabs,.on-det .srow,.on-det .flt,.on-det #bt-f,.on-det #bt-help,.on-det .bar .sw{display:none!important}
@@ -1307,6 +1423,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .toast.bad{background:#b42318}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.on{display:flex}
+.rol{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #eef2ef;padding:8px 0}.rol>div{flex:1;min-width:0}.rol label{width:84px;flex:none}.rol label span{display:block;font-size:12px;color:#667}.rol input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.scbox .fg input,.scbox .fg textarea{width:100%}
 .billtop .srow input,.scbox .srow input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;background:#fff}.billtop h3{margin:0 0 6px}.billsum{display:flex;justify-content:space-between;align-items:baseline;font-size:18px}.billsum b{font-size:30px;color:#1f6b4f}.bl{padding:10px 12px}.bln{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.bln .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:32px;height:32px;flex:none;font-size:16px}.blr{display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;margin-top:8px}.blr label span{display:block;font-size:12px;color:#667}.blr input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.qbox{display:flex;gap:4px}.qbox button{width:38px;border:0;border-radius:8px;background:#e7efe9;font-size:20px;font-weight:700}.qbox input{min-width:0}.blt{font-weight:700;font-size:17px;padding-bottom:8px;white-space:nowrap}
 .scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}.scon{display:flex;gap:10px;align-items:center;background:#f4f8f6;border-radius:10px;padding:8px;margin:6px 0}.scon img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px}.scadd{color:#9a6400;font-weight:600}.card.sq{display:flex;gap:10px;align-items:flex-start;cursor:default}.card.sq>img,.card.sq>.ni{width:64px;height:64px;object-fit:contain;flex:none;background:#fff;border-radius:8px}.card.sq .cb{flex:1;min-width:0}.sqb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
@@ -1319,7 +1436,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 <body>
 <div class="bar" id="bar">
 	<h1><span><span data-t="ניהול מוצרים">ניהול מוצרים</span> <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-bill" type="button" data-t="🧾 חשבון">🧾 חשבון</button><button class="btn" id="bt-help" type="button" data-t="☰ תפריט">☰ תפריט</button><button class="btn" id="bt-f" type="button" data-t="סינון">סינון</button><button class="btn" id="bt-back" type="button" style="display:none" data-t="→ חזרה">→ חזרה</button></span></h1>
-	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on" data-t="מוצרים">מוצרים</button><button type="button" data-v="brands" data-t="מותגים">מותגים</button><button type="button" data-v="cats" data-t="קטגוריות">קטגוריות</button><button type="button" data-v="scans" data-t="סריקות">סריקות</button><button type="button" data-v="hist" data-t="היסטוריה">היסטוריה</button></div>
+	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on" data-t="מוצרים">מוצרים</button><button type="button" data-v="brands" data-t="מותגים">מותגים</button><button type="button" data-v="cats" data-t="קטגוריות">קטגוריות</button><button type="button" data-v="scans" data-t="סריקות">סריקות</button><button type="button" data-v="sup" data-t="ספקים">ספקים</button><button type="button" data-v="hist" data-t="היסטוריה">היסטוריה</button></div>
 	<div class="srow" id="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." data-tp="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button" data-t="חפש">חפש</button><button class="btn pri" id="bt-scan" type="button" data-t="📷 סריקה">📷 סריקה</button><input type="file" id="scanf" accept="image/*" capture="environment" hidden></div>
 	<label class="sw"><input type="checkbox" id="f-all"><span data-t="הצג גם מוצרים שבמחסן (לא מוצגים באתר)">הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
 	<div class="flt" id="flt">
@@ -1404,8 +1521,8 @@ if('IntersectionObserver' in window){new IntersectionObserver(function(en){if(en
 $('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.stopPropagation();var i=+q.dataset.qpub,p=items[i];ask(T('להחזיר לחנות את "')+p.name+T('"? הוא יוצג באתר ללקוחות.'),T('החזר לחנות')).then(function(ok){if(!ok)return;q.disabled=true;post('field',{f:'status',v:'publish'},p.id).then(function(d){items[i]=d;var c=document.querySelector('.card[data-i="'+i+'"]');if(c)c.outerHTML=card(d,i);toast(T('הוחזר לחנות ✓'))}).catch(function(er){q.disabled=false;toast(er.message,true)})});return}
 	var c=e.target.closest('.card');if(c)open(+c.dataset.i,true)};
 /* תצוגות */
-function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help'||v==='scans'||v==='bill');$('#s').value='';$('#s').placeholder=v==='brands'?T('חיפוש מותג...'):(v==='cats'?T('חיפוש קטגוריה...'):T('חיפוש לפי שם, מק״ט או ברקוד...'));
-	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='scans')loadScans();else if(v==='bill')showBill();else if(v==='help')showHelp();window.scrollTo(0,0)}
+function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help'||v==='scans'||v==='bill'||v==='sup');$('#s').value='';$('#s').placeholder=v==='brands'?T('חיפוש מותג...'):(v==='cats'?T('חיפוש קטגוריה...'):T('חיפוש לפי שם, מק״ט או ברקוד...'));
+	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='scans')loadScans();else if(v==='bill')showBill();else if(v==='sup')loadSup();else if(v==='help')showHelp();window.scrollTo(0,0)}
 function tile(attr,t,name){var c=allOn()?t[5]+T(' מוצרים')+(t[5]!==t[3]?' · '+t[3]+T(' בחנות'):''):t[3]+T(' מוצרים');return '<div class="tile'+(t[3]?'':' dim')+'" '+attr+'>'+(t[4]?'<img loading="lazy" src="'+esc(t[4])+'" alt="">':'<div class="ni"></div>')+'<b>'+esc(name)+'</b><small>'+c+'</small></div>'}
 function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&b[1].toLowerCase().indexOf(q)<0))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
 	$('#vw').innerHTML='<div class="cnt">'+k+T(' מותגים')+(allOn()?'':T(' עם מוצרים בחנות · להצגת כל המותגים הדלק את המתג למעלה'))+'</div><div class="grid">'+(h||T('<div class="ld">לא נמצא</div>'))+'</div>'}
@@ -1414,7 +1531,7 @@ function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h
 	if(par&&!q){var pc=C.cl.filter(function(c){return c[0]===par})[0];top='<div class="crumb"><button type="button" class="btn" data-up="'+(pc?pc[2]:0)+T('">→ חזרה</button><button type="button" class="btn pri" data-c="')+par+T('">כל המוצרים ב')+esc(pc?T(pc[1]):'')+'</button></div>'}
 	list.forEach(function(c){var hk=!q&&(kids[c[0]]||[]).some(function(k){return cnt(k)>0});h+=tile((hk?'data-ck':'data-c')+'="'+c[0]+'"',c,T(c[1])+(hk?' ›':''))});
 	$('#vw').innerHTML=top+'<div class="grid">'+(h||T('<div class="ld">לא נמצא</div>'))+'</div>'}
-function loadHist(){$('#vw').innerHTML=T('<div class="ld">טוען...</div>');api(C.base+'activity').then(function(l){if(view!=='hist')return;$('#vw').innerHTML=T('<div class="box"><h3>כל השינויים במוצרים (האחרונים למעלה)</h3>')+(l.length?l.map(function(e){return '<div class="hr"><div class="hm">'+esc(fmtT(e.t))+(e.u?' · '+esc(e.u):'')+'</div><a href="#" data-open="'+e.id+'">'+esc(e.n||(T('מוצר ')+e.id))+'</a><div>'+esc(e.x)+'</div></div>'}).join(''):T('<div class="mut">אין עדיין שינויים</div>'))+'</div>'}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
+function loadHist(){$('#vw').innerHTML=T('<div class="ld">טוען...</div>');api(C.base+'activity').then(function(l){if(view!=='hist')return;$('#vw').innerHTML=T('<div class="box"><h3>כל השינויים במוצרים (האחרונים למעלה)</h3>')+(l.length?l.map(function(e){return '<div class="hr"><div class="hm">'+esc(fmtT(e.t))+(e.u?' · '+esc(e.u):'')+'</div>'+(e.id?'<a href="#" data-open="'+e.id+'">'+esc(e.n||(T('מוצר ')+e.id))+'</a>':'<b>'+esc(e.n||'')+'</b>')+'<div>'+esc(e.x)+'</div></div>'}).join(''):T('<div class="mut">אין עדיין שינויים</div>'))+'</div>'}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
 function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#vw').innerHTML='<div class="box"><h3>'+T('שפה')+'</h3><div class="catb"><button type="button" class="btn'+(L==='he'?' pri':'')+'" data-lang="he">עברית</button><button type="button" class="btn'+(L==='ar'?' pri':'')+'" data-lang="ar">العربية</button></div></div>'+T('<div class="box"><h3>משתמש</h3><div>מחובר כ: <b>')+esc(C.me)+'</b>'+(C.login&&C.login!==C.me?' ('+esc(C.login)+')':'')+T('</div><button type="button" class="btn full" id="bt-out">החלפת משתמש / התנתקות</button></div>')+T('<div class="box"><h3>עדכוני אפליקציה</h3>')+(app?T('<div>גרסה מותקנת: <b>')+esc(app)+T('</b></div><button type="button" class="btn pri full" id="bt-upd">בדיקת עדכונים</button><div class="mut">האפליקציה בודקת עדכון גם בכל פתיחה, ושואלת לפני התקנה.</div>'):T('<div class="mut">בדיקת עדכונים זמינה באפליקציה לאנדרואיד.</div>'))+'</div>'+T('<div class="box" id="nall"><h3>הערות לעדכון שפתוחות</h3><div class="nl"><div class="mut">טוען...</div></div></div>')+
 	T('<div class="box help"><h3 style="margin-top:0">עזרה</h3>')+
 	T('<h3>מה יש באפליקציה</h3><ul><li><b>מוצרים</b> – כל המוצרים, עם חיפוש וסינון.</li><li><b>מותגים / קטגוריות</b> – כניסה לפי מותג או לפי קטגוריה.</li><li><b>היסטוריה</b> – כל שינוי שנעשה: מה, מתי ומי. לחיצה על שם מוצר פותחת אותו.</li></ul>')+
@@ -1442,7 +1559,7 @@ function showItem(id,push){flush();var tok=++seq;D=null;document.body.classList.
 	upNav();
 	api(C.base+'prices/item?id='+id).then(function(d){if(tok!==seq)return;D=d;renderDet()}).catch(function(e){if(tok===seq)$('#det').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
 function upNav(){$('#bt-prev').disabled=cur<=0;$('#bt-next').disabled=cur<0||cur>=total-1}
-function back(){flush();document.body.classList.remove('on-det');$('#bt-back').style.display='none';$('#ttl').textContent='';if(view==='hist')loadHist();if(view==='scans')loadScans();var c=cur>=0&&document.querySelector('.card[data-i="'+cur+'"]');if(c){c.outerHTML=card(items[cur],cur);c=document.querySelector('.card[data-i="'+cur+'"]');if(view==='list')c.scrollIntoView({block:'center'})}}
+function back(){flush();document.body.classList.remove('on-det');$('#bt-back').style.display='none';$('#ttl').textContent='';if(view==='hist')loadHist();if(view==='scans')loadScans();if(view==='sup')loadSup();var c=cur>=0&&document.querySelector('.card[data-i="'+cur+'"]');if(c){c.outerHTML=card(items[cur],cur);c=document.querySelector('.card[data-i="'+cur+'"]');if(view==='list')c.scrollIntoView({block:'center'})}}
 $('#bt-back').onclick=function(){history.back()};
 window.addEventListener('popstate',function(){if(document.body.classList.contains('on-det'))back();else if(view!=='list')setView('list')});
 $('#bt-prev').onclick=function(){if(cur>0)open(cur-1,false)};
@@ -1465,9 +1582,9 @@ function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
 	h+=T('<div class="box"><h3>שם המוצר</h3>')+(E?'<textarea data-pf="name" rows="2">'+esc(d.name)+'</textarea>':'<h2>'+esc(d.name)+'</h2>')+'</div>';
 	var va=d.atts.filter(function(a){return a.var});
 	h+='<div class="box"><h3>'+(vs?T('גדלים / סוגים ומחירים'):T('מחירים'))+'</h3>';
-	if(!vs)h+=priceBlock(d.id,d.cost,d.price,d.sale,d.man)+(E?'<div class="fg">'+fld(T('כמות במלאי'),'<input data-pf="qty" inputmode="numeric" value="'+(d.qty!=null?d.qty:'')+'" placeholder="'+T('לא נספר')+'">')+fld(T('מלאי'),stockSel('data-pf="stock"',d.stock))+'</div>':'')+'<div id="simw"></div>';
+	if(!vs)h+=priceBlock(d.id,d.cost,d.price,d.sale,d.man)+(E?'<div class="fg">'+fld(T('כמות במלאי'),'<input data-pf="qty" inputmode="numeric" value="'+(d.qty!=null?d.qty:'')+'" placeholder="'+T('לא נספר')+'">')+fld(T('מלאי'),stockSel('data-pf="stock"',d.stock))+fld(T('מלאי מינימום (להזמנה)'),'<input data-pf="min" inputmode="numeric" value="'+esc(d.min==null?'':d.min)+'" placeholder="'+T('לא הוגדר')+'">')+fld(T('כמות להזמנה מהספק'),'<input data-pf="oq" inputmode="numeric" value="'+esc(d.oq==null?'':d.oq)+'" placeholder="'+T('אוטומטי')+'">')+'</div>':'')+'<div id="simw"></div>';
 	else{if(!d.vars.length)h+=T('<div class="mut">אין עדיין גדלים</div>');
-		d.vars.forEach(function(v){h+='<div class="vr'+(v.on?'':' off')+'"><div class="vh">'+(v.img?'<img src="'+esc(v.img)+'" alt="">':'')+'<b>'+esc(v.name||'—')+'</b>'+(v.on?'':T('<span class="tg dr">מושבת</span>'))+(v.stock==='outofstock'?T('<span class="tg no">אזל</span>'):'')+(v.qty!=null?'<span class="tg">'+T('במלאי')+': '+v.qty+'</span>':'')+'</div>'+priceBlock(v.id,v.cost,v.price,v.sale,v.man)+(E?'<div class="fg">'+fld(T('כמות במלאי'),'<input data-vid="'+v.id+'" data-vf="qty" inputmode="numeric" value="'+(v.qty!=null?v.qty:'')+'" placeholder="'+T('לא נספר')+'">')+fld(T('מלאי'),stockSel('data-vid="'+v.id+'" data-vf="stock"',v.stock))+'</div>':'');
+		d.vars.forEach(function(v){h+='<div class="vr'+(v.on?'':' off')+'"><div class="vh">'+(v.img?'<img src="'+esc(v.img)+'" alt="">':'')+'<b>'+esc(v.name||'—')+'</b>'+(v.on?'':T('<span class="tg dr">מושבת</span>'))+(v.stock==='outofstock'?T('<span class="tg no">אזל</span>'):'')+(v.qty!=null?'<span class="tg">'+T('במלאי')+': '+v.qty+'</span>':'')+'</div>'+priceBlock(v.id,v.cost,v.price,v.sale,v.man)+(E?'<div class="fg">'+fld(T('כמות במלאי'),'<input data-vid="'+v.id+'" data-vf="qty" inputmode="numeric" value="'+(v.qty!=null?v.qty:'')+'" placeholder="'+T('לא נספר')+'">')+fld(T('מלאי'),stockSel('data-vid="'+v.id+'" data-vf="stock"',v.stock))+fld(T('מלאי מינימום (להזמנה)'),'<input data-vid="'+v.id+'" data-vf="min" inputmode="numeric" value="'+esc(v.min==null?'':v.min)+'" placeholder="'+T('לא הוגדר')+'">')+fld(T('כמות להזמנה מהספק'),'<input data-vid="'+v.id+'" data-vf="oq" inputmode="numeric" value="'+esc(v.oq==null?'':v.oq)+'" placeholder="'+T('אוטומטי')+'">')+'</div>':'');
 			if(E){h+='<details class="vmore" data-k="v'+v.id+T('"><summary>עריכת הגודל / הסוג</summary><div class="fg">');
 				va.forEach(function(a){h+=fld(T(a.name),'<input data-vid="'+v.id+'" data-vf="attr:'+esc(a.key)+'" value="'+esc(v.av[a.key]||'')+'">')});
 				h+=fld(T('מק"ט'),'<input data-vid="'+v.id+'" data-vf="sku" value="'+esc(v.sku)+'">')+fld(T('ברקוד'),'<input data-vid="'+v.id+'" data-vf="gtin" inputmode="numeric" value="'+esc(v.gtin||'')+'">')+fld(T('משקל (ק"ג)'),'<input data-vid="'+v.id+'" data-vf="weight" inputmode="decimal" value="'+esc(v.weight)+'">');
@@ -1478,6 +1595,7 @@ function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
 	h+='</div>';
 	h+=T('<div class="box"><h3>מותג וקטגוריות</h3>')+(E?fld(T('מותג'),'<select data-pf="brand">'+brandOpts(d.brand_id)+'</select>',1):'<div>'+esc(d.brand||T('ללא מותג'))+'</div>')+
 		T('<div class="f"><span>קטגוריות</span><div class="chips">')+(d.cat_ids.map(function(id){return '<span class="tg">'+esc(catName(id))+'</span>'}).join('')||T('<span class="mut">ללא</span>'))+'</div></div>'+(E?T('<button type="button" class="btn" data-do="cats">שינוי קטגוריות</button><div id="catp"></div>'):'')+'</div>';
+	if(E){var so='<option value="">'+T('בלי ספק')+'</option>'+(SUPS||[]).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===d.sup?' selected':'')+'>'+esc(x.name)+'</option>'}).join('');h+='<div class="box"><h3>'+T('ספק')+'</h3>'+fld(T('מי מספק את המוצר'),'<select data-pf="sup">'+so+'</select>',1)+'<button type="button" class="btn" data-do="sup-new">+ '+T('ספק חדש')+'</button><div class="mut">'+T('כשהמלאי יגיע ל"מלאי מינימום" (בתיבת המחירים), המוצר יופיע בלשונית "ספקים" להזמנה מהספק הזה.')+'</div></div>'}
 	h+=T('<div class="box"><h3>פרטים</h3>');
 	if(E){h+='<div class="fg">'+fld(T('מק"ט'),'<input data-pf="sku" value="'+esc(d.sku)+'">')+fld(T('ברקוד'),'<input data-pf="gtin" inputmode="numeric" value="'+esc(d.gtin)+'">');if(!vs)h+=fld(T('משקל (ק"ג)'),'<input data-pf="weight" inputmode="decimal" value="'+esc(d.weight)+'">');h+='</div>'}
 	var inf=E?[[T('מזהה באתר'),d.id],[T('עודכן לאחרונה'),d.modified]]:[[T('מק"ט'),d.sku],[T('ברקוד'),d.gtin],[T('משקל (ק"ג)'),d.weight],[T('מזהה באתר'),d.id],[T('עודכן לאחרונה'),d.modified]];
@@ -1534,7 +1652,7 @@ $('#det').addEventListener('change',function(e){var t=e.target;
 	if(t.id==='up'){upFiles(t.files);return}
 	if(t.id==='cps'||t.closest('#catp')||t.id==='na-n'||t.id==='na-v'||t.dataset.newattr)return;
 	if(t.dataset.do==='pub'){var on=t.checked;t.checked=!on;ask(on?T('להחזיר את המוצר לחנות? הוא יוצג באתר ללקוחות.'):T('להעביר את המוצר למחסן? הוא יוסר מהאתר, אבל יישאר שמור עם כל הפרטים והמחירים.'),on?T('החזר לחנות'):T('העבר למחסן')).then(function(ok){if(ok)setField('status',on?'publish':'draft',true,on?T('הוחזר לחנות ✓'):T('הועבר למחסן ✓'))});return}
-	if(t.dataset.pf){var v=t.value;if(t.dataset.pf==='brand')v=+v;setField(t.dataset.pf,v,t.dataset.pf==='brand'||t.dataset.pf==='qty');return}
+	if(t.dataset.pf){var v=t.value;if(t.dataset.pf==='brand')v=+v;setField(t.dataset.pf,v,t.dataset.pf==='brand'||t.dataset.pf==='qty'||t.dataset.pf==='min'||t.dataset.pf==='oq');return}
 	if(t.dataset.attr){setField('attr_set',{key:t.dataset.attr,value:t.value},true);return}
 	if(t.dataset.vf){var vv=t.type==='checkbox'?t.checked:t.value;var f2=t.dataset.vf;post('var_set',{vid:+t.dataset.vid,f:f2,v:vv}).then(function(d){done(d,null,f2!=='sku'&&f2!=='weight'&&f2!=='gtin')}).catch(fail)}});
 $('#det').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
@@ -1552,6 +1670,7 @@ $('#det').addEventListener('click',function(e){var b=e.target.closest('button');
 	if(a==='sim'){simPanel(false);return}
 	if(a==='sim-cancel'){$('#simw').innerHTML='';simBtn();return}
 	if(a==='sim-apply'){simApply();return}
+	if(a==='sup-new'){supForm();return}
 	if(a==='cats'){showCatPanel();return}
 	if(a==='cats-cancel'){$('#catp').innerHTML='';return}
 	if(a==='cats-save'){var ids=[].map.call(document.querySelectorAll('#catp input[type=checkbox]:checked'),function(i){return +i.value});setField('cats',ids,true);return}});
@@ -1628,6 +1747,37 @@ document.addEventListener('keydown',function(e){if(view==='bill'&&e.target.id===
 function billSearch(){var q=$('#bl-q').value.trim();if(!q)return;$('#bl-res').innerHTML='<div class="mut">'+T('טוען...')+'</div>';api(C.rest+'?'+new URLSearchParams({page:1,per_page:15,s:q})).then(function(d){var h='';d.items.forEach(function(p){if(p.type==='variable')(p.vars||[]).forEach(function(v){h+='<button type="button" class="btn full scr" data-bl=\''+esc(JSON.stringify({id:p.id,vid:v.id,vname:v.name}))+'\'>'+esc(p.name)+' – '+esc(v.name||'')+'</button>'});else h+='<button type="button" class="btn full scr" data-bl=\''+esc(JSON.stringify({id:p.id,vid:0}))+'\'>'+esc(p.name)+'</button>'});$('#bl-res').innerHTML=h||T('<div class="ld">לא נמצאו מוצרים</div>')}).catch(function(e){$('#bl-res').innerHTML='<div class="mut">'+esc(e.message)+'</div>'})}
 $('#bt-bill').onclick=function(){if(document.body.classList.contains('on-det'))back();if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#bill');setView('bill')};
 $('#bt-bill').textContent=T('🧾 חשבון');
+/* ---- ספקים והזמנות לספקים ---- */
+Object.assign(AR,{"ספקים":"الموردون"});
+var SUPS=null;function supLoad(){return api(C.base+'suppliers').then(function(l){SUPS=l;return l})}
+function supName(id){if(!SUPS)return '';for(var i=0;i<SUPS.length;i++)if(SUPS[i].id===id)return SUPS[i].name;return ''}
+function waNum(p){p=String(p||'').replace(/[^\d+]/g,'');if(p.indexOf('+')===0)return p.slice(1);if(/^0(59|56)/.test(p))return '970'+p.slice(1);if(p.indexOf('0')===0)return '972'+p.slice(1);return p}
+function supForm(s){s=s||{};var m=scanBox('<p><b>'+T(s.id?'עריכת ספק':'ספק חדש')+'</b></p><div class="fg">'+fld(T('שם הספק / החברה'),'<input id="sf-name" value="'+esc(s.name||'')+'">',1)+fld(T('איש קשר / סוכן'),'<input id="sf-contact" value="'+esc(s.contact||'')+'">')+fld(T('טלפון / וואטסאפ'),'<input id="sf-phone" inputmode="tel" dir="ltr" value="'+esc(s.phone||'')+'">')+fld(T('מייל'),'<input id="sf-email" inputmode="email" dir="ltr" value="'+esc(s.email||'')+'">',1)+fld(T('הערות (ימי אספקה, מינימום הזמנה...)'),'<textarea id="sf-notes" rows="2">'+esc(s.notes||'')+'</textarea>',1)+'</div><button type="button" class="btn pri full" id="sf-save">'+T('שמירה')+'</button>'+(s.id?'<button type="button" class="btn red full" id="sf-del" style="margin-top:6px">'+T('מחיקת הספק')+'</button>':''));
+	m.onclick=function(e){if(e.target.closest('#sf-save')){api(C.base+'suppliers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'save',id:s.id||'',name:$('#sf-name').value,contact:$('#sf-contact').value,phone:$('#sf-phone').value,email:$('#sf-email').value,notes:$('#sf-notes').value})}).then(function(l){SUPS=l;m.className='modal';toast(T('נשמר ✓'));if(view==='sup')loadSup();if(D)rerender()}).catch(function(er){toast(er.message,true)});return}
+		if(e.target.closest('#sf-del')){ask(T('למחוק את הספק? המוצרים שלו יישארו בלי ספק.'),T('מחק'),1).then(function(ok){if(!ok)return;api(C.base+'suppliers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'del',id:s.id})}).then(function(l){SUPS=l;m.className='modal';if(view==='sup')loadSup()})});return}
+		if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
+var RO=[];
+function loadSup(){$('#vw').innerHTML=T('<div class="ld">טוען...</div>');Promise.all([supLoad(),api(C.base+'reorder'),api(C.base+'po')]).then(function(r){if(view!=='sup')return;RO=r[1];var po=r[2];var h='<div class="box"><h3>'+T('להזמין עכשיו')+'</h3><div class="mut" style="margin-top:0">'+T('מוצרים שהמלאי שלהם הגיע ל"מלאי מינימום" שהוגדר במוצר. בודקים את הכמויות, לוחצים "הכנת הזמנה", ושולחים לספק בוואטסאפ או במייל – רק אחרי אישורך.')+'</div></div>';
+	if(!RO.length)h+=T('<div class="ld">אין כרגע מוצרים להזמנה. מגדירים "מלאי מינימום" ו"ספק" בדף המוצר.</div>');
+	RO.forEach(function(g,gi){var sn=g.sup?g.sup.name:T('בלי ספק');h+='<div class="box"><h3>'+esc(sn)+(g.sup&&g.sup.contact?' <small class="mut">· '+esc(g.sup.contact)+'</small>':'')+'</h3>';
+		g.items.forEach(function(x,ii){h+='<div class="rol"><div><a href="#" data-open="'+x.id+'">'+esc(x.name)+'</a><div class="mut">'+T('במלאי')+': '+x.qty+' · '+T('מינימום')+': '+x.min+(x.cost!=null?' · ₪'+money(x.cost)+' '+T('ליח׳'):'')+'</div></div><label><span>'+T('להזמין')+'</span><input data-roq="'+gi+'-'+ii+'" inputmode="numeric" value="'+x.oq+'"></label></div>'});
+		h+=(g.sup?'<button type="button" class="btn pri full" data-ropo="'+gi+'">'+T('הכנת הזמנה ל-')+esc(sn)+'</button>':'<div class="mut">'+T('כדי להזמין – קבע ספק במוצרים האלה.')+'</div>')+'</div>'});
+	h+='<div class="box"><h3>'+T('ספקים')+'</h3>'+(SUPS.length?SUPS.map(function(s){return '<div class="rol"><div><b>'+esc(s.name)+'</b><div class="mut">'+esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))+'</div>'+(s.notes?'<div class="mut">'+esc(s.notes)+'</div>':'')+'</div><button type="button" class="btn" data-sedit="'+esc(s.id)+'">'+T('עריכה')+'</button></div>'}).join(''):'<div class="mut">'+T('עוד אין ספקים')+'</div>')+'<button type="button" class="btn pri full" id="s-add" style="margin-top:8px">+ '+T('ספק חדש')+'</button></div>';
+	if(po.length)h+='<div class="box"><h3>'+T('הזמנות שנשלחו')+'</h3>'+po.slice(0,30).map(function(o){return '<div class="hr"><div class="hm">#'+o.n+' · '+esc(fmtT(o.t))+(o.u?' · '+esc(o.u):'')+' · '+esc(o.via==='wa'?'WhatsApp':(o.via==='mail'?T('מייל'):T('הועתק')))+'</div><b>'+esc(o.sname)+'</b><div class="mut">'+o.items.map(function(i){return esc(i.name)+' ×'+i.q}).join(' · ')+(o.total?' · ₪'+money(o.total):'')+'</div></div>'}).join('')+'</div>';
+	$('#vw').innerHTML=h}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
+function poText(g,lines,total){var s=g.sup;var d=new Date();var t=T('שלום')+(s.contact?' '+s.contact:'')+',\n'+T('הזמנה מ-Pet Products')+' ('+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'):\n\n';
+	lines.forEach(function(x,i){t+=(i+1)+'. '+x.name+(x.gtin||x.sku?' ('+(x.gtin||x.sku)+')':'')+' – '+T('כמות')+' '+x.q+(x.cost!=null?' × ₪'+money(x.cost)+' = ₪'+money(Math.round(x.cost*x.q*100)/100):'')+'\n'});
+	if(total)t+='\n'+T('סה״כ לפי מחירי קנייה')+': ₪'+money(total)+'\n';return t+'\n'+T('תודה')+',\nPet Products'}
+function poPrep(gi){var g=RO[gi];var lines=[];g.items.forEach(function(x,ii){var inp=document.querySelector('[data-roq="'+gi+'-'+ii+'"]');var q=parseInt(inp&&inp.value,10);if(q>0)lines.push(Object.assign({},x,{q:q}))});if(!lines.length){toast(T('אין כמויות להזמנה'),true);return}
+	var total=0,hasC=true;lines.forEach(function(x){if(x.cost==null)hasC=false;else total+=x.cost*x.q});total=Math.round(total*100)/100;var txt=poText(g,lines,total);
+	var m=scanBox('<p><b>'+T('הזמנה ל-')+esc(g.sup.name)+'</b></p><div class="mut">'+T('בדוק את ההזמנה. אפשר לערוך את הטקסט לפני השליחה. ההזמנה נשלחת רק כשתלחץ על אחד הכפתורים.')+'</div><textarea id="po-t" rows="12" style="width:100%;margin-top:8px;font-size:15px">'+esc(txt)+'</textarea>'+(hasC?'':'<div class="mut scadd">'+T('לחלק מהמוצרים אין מחיר קנייה – הם בהזמנה בלי מחיר.')+'</div>')+(g.sup.phone?'<button type="button" class="btn pri full" data-pov="wa">'+T('שליחה בוואטסאפ ל-')+esc(g.sup.phone)+'</button>':'')+(g.sup.email?'<button type="button" class="btn full" data-pov="mail" style="margin-top:6px">'+T('שליחה במייל ל-')+esc(g.sup.email)+'</button>':'')+'<button type="button" class="btn full" data-pov="copy" style="margin-top:6px">'+T('העתקת הטקסט')+'</button>');
+	m.onclick=function(e){var b=e.target.closest('[data-pov]');if(b){var via=b.dataset.pov,t=$('#po-t').value;
+			var rec=function(){api(C.base+'po',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sup:g.sup.id,via:via,total:total,items:lines.map(function(x){return {name:x.name,q:x.q,c:x.cost}})})}).catch(function(){})};
+			if(via==='copy'){var ta=$('#po-t');ta.select();try{document.execCommand('copy');toast(T('הועתק ✓'))}catch(er){}rec();return}
+			rec();m.className='modal';if(via==='wa')location.href='https://wa.me/'+waNum(g.sup.phone)+'?text='+encodeURIComponent(t);else location.href='mailto:'+g.sup.email+'?subject='+encodeURIComponent(T('הזמנה מ-Pet Products'))+'&body='+encodeURIComponent(t);return}
+		if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
+document.addEventListener('click',function(e){if(view!=='sup')return;var t=e.target;if(t.closest('#s-add')){supForm();return}var b=t.closest('[data-sedit]');if(b){var s=(SUPS||[]).filter(function(x){return x.id===b.dataset.sedit})[0];supForm(s);return}b=t.closest('[data-ropo]');if(b){poPrep(+b.dataset.ropo)}});
+supLoad().catch(function(){});
 reset();
 })();
 </script>
