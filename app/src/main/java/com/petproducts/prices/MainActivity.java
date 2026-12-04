@@ -16,6 +16,16 @@ import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import org.json.JSONObject;
+import android.content.ContentValues;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.util.Base64;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -115,6 +125,53 @@ public class MainActivity extends Activity {
                             })
                             .addOnFailureListener(e -> web.evaluateJavascript(
                                     "window.ppScanFail&&ppScanFail(" + JSONObject.quote("לא ניתן לפתוח את הסורק: " + e.getMessage()) + ")", null));
+                });
+            }
+
+            // הדפסה / שמירה כ-PDF של הדף הפתוח (חשבון ללקוח)
+            @JavascriptInterface
+            public void print(String title) {
+                runOnUiThread(() -> {
+                    try {
+                        PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                        String t = (title == null || title.isEmpty()) ? "Pet Products" : title;
+                        pm.print(t, web.createPrintDocumentAdapter(t), new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "לא ניתן להדפיס: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            // שמירת קובץ (למשל אקסל גיבוי) בתיקיית ההורדות ופתיחה שלו
+            @JavascriptInterface
+            public void saveFile(String name, String mime, String b64) {
+                runOnUiThread(() -> {
+                    try {
+                        byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                        Uri out;
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            ContentValues cv = new ContentValues();
+                            cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                            cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                            out = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                            try (OutputStream os = getContentResolver().openOutputStream(out)) { os.write(data); }
+                        } else {
+                            File d = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                            File f = new File(d, name);
+                            try (FileOutputStream os = new FileOutputStream(f)) { os.write(data); }
+                            out = null;
+                        }
+                        Toast.makeText(MainActivity.this, "נשמר בהורדות: " + name, Toast.LENGTH_LONG).show();
+                        if (out != null) {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(out, mime);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            try { startActivity(i); } catch (Exception ignored) { }
+                        }
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "שמירת הקובץ נכשלה: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
                 });
             }
         }, "PPApp");
