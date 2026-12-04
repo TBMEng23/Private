@@ -1853,7 +1853,9 @@ var BPH=BCUST.phone||'';try{if(!BPH)BPH=localStorage.getItem('pp_bill_phone')||'
 function bcSave(){try{localStorage.setItem('pp_bill_cust',JSON.stringify(BCUST));localStorage.setItem('pp_bill_cur',JSON.stringify(BCUR))}catch(e){}}
 function bcRead(){var g=function(i){var e=$(i);return e?e.value.trim():''};if(!$('#bc-name'))return;var pu=(BCUST&&BCUST.uid&&BCUST.phone===g('#bl-ph'))?BCUST.uid:0;BCUST={uid:pu,name:g('#bc-name'),phone:g('#bl-ph'),ship:$('#bc-ship').checked,addr:g('#bc-addr'),city:g('#bc-city'),notes:g('#bc-notes')};BPH=BCUST.phone;bcSave()}
 function billPayload(){bcRead();return JSON.stringify({lines:BILL,disc:BDISC,cust:BCUST})}
-function billStore(){if(!BILL.length)return Promise.reject(new Error(T('החשבון ריק')));return api(C.base+'bills'+(BCUR.id?'/'+BCUR.id:''),{method:'POST',headers:{'Content-Type':'application/json'},body:billPayload()}).then(function(b){BCUR={id:b.id,no:b.no,url:b.url,status:b.status,earn:b.earn,earned:b.earned,pts:b.pts};if(b.cust)BCUST.uid=b.cust.uid||0;bcSave();return b})}
+function shipCheck(){var a=$('#bc-addr'),c=$('#bc-city');if(!a)return true;if(!a.value.trim()||!c.value.trim()){$('#bc-adr').hidden=false;(a.value.trim()?c:a).focus();toast(T('משלוח הביתה – חסרה כתובת, צריך להשלים רחוב ויישוב'),1);return false}var m=$('#modal');m.innerHTML='<div class="mbox"><p>'+T('לשלוח לכתובת:')+'<br><b>'+esc(a.value.trim()+', '+c.value.trim())+'</b>?</p><div class="mbtn"><button type="button" class="btn" data-sa="edit">'+T('עדכון כתובת')+'</button><button type="button" class="btn pri" data-sa="ok">'+T('כן, נכון')+'</button></div></div>';m.className='modal on';m.onclick=function(e){var b=e.target.closest('[data-sa]');if(!b&&e.target!==m)return;m.className='modal';if(b&&b.dataset.sa==='edit'){a.focus();a.select()}};return true}
+function shipOk(){if(!BCUST.ship)return true;var a=$('#bc-addr'),c=$('#bc-city');if(a&&(!a.value.trim()||!c.value.trim())){$('#bc-adr').hidden=false;(a.value.trim()?c:a).focus();toast(T('משלוח הביתה – חסרה כתובת, צריך להשלים רחוב ויישוב'),1);return false}return true}
+function billStore(){if(!BILL.length)return Promise.reject(new Error(T('החשבון ריק')));bcRead();if(!shipOk())return Promise.reject(new Error(T('חסרה כתובת למשלוח')));return api(C.base+'bills'+(BCUR.id?'/'+BCUR.id:''),{method:'POST',headers:{'Content-Type':'application/json'},body:billPayload()}).then(function(b){BCUR={id:b.id,no:b.no,url:b.url,status:b.status,earn:b.earn,earned:b.earned,pts:b.pts};if(b.cust)BCUST.uid=b.cust.uid||0;bcSave();return b})}
 var BSTS={open:'פתוח',sent:'נשלח ללקוח',paid:'שולם',shipped:'נשלח משלוח',cancel:'בוטל'};
 function bdSave(){try{localStorage.setItem('pp_bill_disc',JSON.stringify(BDISC))}catch(e){}}
 function billTotal(){var t=0,u=0;BILL.forEach(function(x){u+=x.q;var l=lineTot(x);if(l!=null)t+=l});t=Math.round(t*100)/100;var v=+BDISC.v||0,d=v>0?(BDISC.t==='%'?t*Math.min(v,100)/100:Math.min(v,t)):0;d=Math.round(d*100)/100;return {sub:t,d:d,t:Math.round((t-d)*100)/100,u:u}}
@@ -1885,7 +1887,7 @@ document.addEventListener('click',function(e){if(view!=='bill')return;var t=e.ta
 document.addEventListener('change',function(e){if(view!=='bill')return;var t=e.target;
 	if(t.dataset.bq!=null){var q=parseInt(t.value,10);BILL[+t.dataset.bq].q=q>0?q:1;billSave();showBill();return}
 	if(t.dataset.bpr!=null){var p=t.value.trim();BILL[+t.dataset.bpr].p=p===''?null:+p;billSave();showBill();return}
-	if(t.id==='bc-ship'){$('#bc-adr').hidden=!t.checked&&!$('#bc-addr').value&&!$('#bc-city').value;bcRead();return}
+	if(t.id==='bc-ship'){$('#bc-adr').hidden=!t.checked&&!$('#bc-addr').value&&!$('#bc-city').value;bcRead();if(t.checked)shipCheck();return}
 	if(t.id==='bl-ph'&&t.value.replace(/\D/g,'').length>=9&&!$('#bc-name').value.trim()){bcRead();api(C.base+'bill-customers?s='+encodeURIComponent(t.value.replace(/\D/g,''))).then(function(l){if(l.length===1){var c=l[0];BCUST.uid=c.uid||0;BCUST.phone=$('#bl-ph').value.trim();$('#bc-name').value=c.name||'';if(!$('#bc-addr').value)$('#bc-addr').value=c.addr||'';if(!$('#bc-city').value)$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;var keep=BCUST.uid;bcRead();if(c.uid&&keep){BCUST.uid=keep;bcSave()}toast(T('זוהה לקוח קיים: ')+(c.name||''));showBill()}}).catch(function(){});return}
 	if(t.closest&&t.closest('.bcust')){bcRead();return}
 	if(t.id==='bl-dv'){var v=parseFloat(t.value.replace(',','.'));BDISC.v=v>0?v:0;bdSave();showBill()}});
@@ -2288,6 +2290,11 @@ function pp_bill_sync_order( $id ) {
 	if ( $ship ) {
 		$o->set_shipping_first_name( $nm[0] ?? '' ); $o->set_shipping_last_name( $nm[1] ?? '' );
 		$o->set_shipping_address_1( (string) $c['addr'] ); $o->set_shipping_city( (string) $c['city'] ); $o->set_shipping_country( 'IL' );
+	}
+	if ( $ship && $c['addr'] && ! get_user_meta( $uid, 'shipping_address_1', true ) && ! get_user_meta( $uid, 'billing_address_1', true ) ) {
+		update_user_meta( $uid, 'shipping_address_1', $c['addr'] );
+		update_user_meta( $uid, 'shipping_city', $c['city'] );
+		update_user_meta( $uid, 'shipping_country', 'IL' );
 	}
 	$chan = $ship ? 'הזמנה הביתה דרך החנות' : 'נרכש בחנות';
 	$o->update_meta_data( '_pp_channel', $chan );
