@@ -671,7 +671,44 @@ function pp_app_barcode_info( $r ) {
 		}
 		if ( count( $near ) >= 3 ) { break; }
 	}
-	$res['near'] = array_slice( array_values( $near ), 0, 25 );
+	/* כל הטעמים של אותה סדרה: מוצרים מאותו מותג ובאותו משקל כמו המוצרים שנמצאו (גם בלי ברקוד) */
+	$ids = array();
+	foreach ( $near as $x ) { $ids[ $x['id'] ] = 1; }
+	foreach ( $res['online'] as $o ) { if ( ! empty( $o['ours'] ) ) { $ids[ (int) $o['ours'] ] = 1; } }
+	if ( $ids ) {
+		$brands = array();
+		$wts    = array();
+		foreach ( array_keys( $ids ) as $pid ) {
+			$b = wp_get_post_terms( $pid, 'product_brand', array( 'fields' => 'ids' ) );
+			if ( ! is_wp_error( $b ) ) { foreach ( $b as $bb ) { $brands[ (int) $bb ] = 1; } }
+			if ( preg_match_all( '/(\d+(?:[.,]\d+)?)\s*(גרם|גר\b|ק"ג|ק״ג|קג|מ"ל|מ״ל|ליטר)/u', get_the_title( $pid ), $mm, PREG_SET_ORDER ) ) {
+				foreach ( $mm as $w ) { $wts[ $w[1] . ' ' . $w[2] ] = $w[1]; }
+			}
+		}
+		if ( $brands ) {
+			$cand = get_posts( array(
+				'post_type'      => 'product',
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
+				'posts_per_page' => 300,
+				'fields'         => 'ids',
+				'tax_query'      => array( array( 'taxonomy' => 'product_brand', 'field' => 'term_id', 'terms' => array_keys( $brands ) ) ),
+			) );
+			foreach ( $cand as $pid ) {
+				$k = $pid . '-0';
+				if ( isset( $near[ $k ] ) ) { continue; }
+				$tt = html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' );
+				if ( $wts ) {
+					$okw = false;
+					foreach ( $wts as $lbl => $num ) { if ( preg_match( '/(^|[^\d.])' . preg_quote( $num, '/' ) . '\s*' . preg_quote( substr( $lbl, strlen( $num ) + 1 ), '/' ) . '/u', $tt ) ) { $okw = true; break; } }
+					if ( ! $okw ) { continue; }
+				}
+				$near[ $k ] = array( 'id' => (int) $pid, 'vid' => 0, 'name' => $tt, 'vname' => '', 'gtin' => '', 'line' => 1 );
+			}
+		}
+	}
+	$near = array_values( $near );
+	usort( $near, function ( $a, $b ) { return strcmp( $a['name'], $b['name'] ); } );
+	$res['near'] = array_slice( $near, 0, 60 );
 	return $res;
 }
 /* מילוי ברקודים בכמות (רק לשדה ריק), בלי רישום בהיסטוריה */
@@ -1542,7 +1579,7 @@ function scanLink(code){var R=[];var lk=function(x){R.push(x);return R.length-1}
 			else if(o.ours)h+='<button type="button" class="btn pri full scr" data-lk="'+lk({id:o.ours,vid:0,name:o.ours_name,vname:''})+'">'+T('זה המוצר שלנו: ')+esc(o.ours_name)+' – '+T('שייך ברקוד')+'</button>';
 			else h+='<div class="mut scadd">'+T('המוצר קיים ברשת אבל עוד לא באתר שלנו – מוצר להוספה.')+'</div>'});
 		if(!(d.online||[]).length)h+='<div class="mut">'+T('הברקוד לא נמצא במאגרים ברשת. הוא נשמר בלשונית "סריקות" כדי שנמצא ונוסיף את המוצר.')+'</div>';
-		if((d.near||[]).length){h+='<div class="mut" style="margin-top:10px"><b>'+T('מוצרים שלנו מאותו יצרן (ברקוד דומה):')+'</b></div>';d.near.forEach(function(x){h+='<button type="button" class="btn full scr" data-lk="'+lk(x)+'">'+esc(x.name)+(x.vname?' – '+esc(x.vname):'')+'</button>'})}
+		if((d.near||[]).length){h+='<div class="mut" style="margin-top:10px"><b>'+T('מוצרים שלנו מאותו יצרן וסדרה – בחר את הטעם הנכון:')+'</b></div>';d.near.forEach(function(x){h+='<button type="button" class="btn full scr" data-lk="'+lk(x)+'">'+esc(x.name)+(x.vname?' – '+esc(x.vname):'')+(x.gtin?' <span class="mut">✓</span>':'')+'</button>'})}
 		var bx=$('#scinfo');if(bx)bx.innerHTML=h;var o1=(d.online||[])[0];if(o1&&!$('#scq').value)$('#scq').value=o1.name.replace(/[–\-].*$/,'').trim().split(' ').slice(0,3).join(' ')}).catch(function(e){var bx=$('#scinfo');if(bx)bx.innerHTML='<div class="mut">'+esc(e.message)+'</div>'});
 	var go=function(){var q=$('#scq').value.trim();if(!q)return;$('#scl').innerHTML='<div class="mut">'+T('טוען...')+'</div>';api(C.rest+'?'+new URLSearchParams({page:1,per_page:20,s:q})).then(function(d){var h='';d.items.forEach(function(p){if(p.type==='variable'){(p.vars||[]).forEach(function(v){h+='<button type="button" class="btn full scr" data-lk="'+lk({id:p.id,vid:v.id,name:p.name,vname:v.name})+'">'+esc(p.name)+' – '+esc(v.name||'')+'</button>'})}else{h+='<button type="button" class="btn full scr" data-lk="'+lk({id:p.id,vid:0,name:p.name,vname:''})+'">'+esc(p.name)+'</button>'}});$('#scl').innerHTML=h||T('<div class="ld">לא נמצאו מוצרים</div>')}).catch(function(e){$('#scl').innerHTML='<div class="mut">'+esc(e.message)+'</div>'})};
 	$('#scgo').onclick=go;$('#scq').onkeydown=function(e){if(e.key==='Enter')go()};
