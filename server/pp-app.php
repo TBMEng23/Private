@@ -534,7 +534,7 @@ function pp_app_barcode_info( $r ) {
 	foreach ( array( 9, 8, 7 ) as $len ) {
 		if ( strlen( $c ) <= $len ) { continue; }
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			"SELECT p.ID, p.post_type, p.post_parent, m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_global_unique_id' AND m.meta_value LIKE %s AND p.post_status NOT IN ('trash') AND p.post_type IN ('product','product_variation') LIMIT 40",
+			"SELECT p.ID, p.post_type, p.post_parent, m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ('_global_unique_id','_sku') AND m.meta_value LIKE %s AND p.post_status NOT IN ('trash') AND p.post_type IN ('product','product_variation') LIMIT 40",
 			$wpdb->esc_like( substr( $c, 0, $len ) ) . '%'
 		) );
 		foreach ( $rows as $x ) {
