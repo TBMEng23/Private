@@ -2200,7 +2200,8 @@ function pp_bill_customers( WP_REST_Request $r ) {
 	};
 	$ids = get_users( array( 'search' => '*' . $s . '*', 'search_columns' => array( 'user_login', 'user_email', 'display_name' ), 'fields' => 'ID', 'number' => 20 ) );
 	$mq  = array( 'relation' => 'OR', array( 'key' => 'billing_first_name', 'value' => $s, 'compare' => 'LIKE' ), array( 'key' => 'billing_last_name', 'value' => $s, 'compare' => 'LIKE' ) );
-	if ( strlen( $dig ) >= 4 ) { $mq[] = array( 'key' => 'billing_phone', 'value' => $dig, 'compare' => 'LIKE' ); }
+	$pd = strlen( $dig ) >= 9 ? substr( $dig, -9 ) : ltrim( $dig, '0' );
+	if ( strlen( $pd ) >= 4 ) { $mq[] = array( 'key' => 'billing_phone', 'value' => $pd, 'compare' => 'LIKE' ); }
 	$ids = array_unique( array_merge( $ids, get_users( array( 'meta_query' => $mq, 'fields' => 'ID', 'number' => 20 ) ) ) );
 	foreach ( array_slice( $ids, 0, 20 ) as $uid ) {
 		$u = get_userdata( $uid );
@@ -2213,7 +2214,7 @@ function pp_bill_customers( WP_REST_Request $r ) {
 		$b = json_decode( (string) get_post_meta( $bid, '_pp_bill', true ), true );
 		$c = is_array( $b ) && isset( $b['cust'] ) ? $b['cust'] : array();
 		if ( empty( $c['name'] ) && empty( $c['phone'] ) ) { continue; }
-		$hit = ( '' !== ( $c['name'] ?? '' ) && false !== mb_stripos( $c['name'], $s ) ) || ( strlen( $dig ) >= 4 && false !== strpos( preg_replace( '/\D/', '', $c['phone'] ?? '' ), $dig ) );
+		$hit = ( '' !== ( $c['name'] ?? '' ) && false !== mb_stripos( $c['name'], $s ) ) || ( strlen( $pd ) >= 4 && false !== strpos( preg_replace( '/\D/', '', $c['phone'] ?? '' ), $pd ) );
 		if ( ! $hit ) { continue; }
 		$add( array( 'name' => (string) ( $c['name'] ?? '' ), 'phone' => (string) ( $c['phone'] ?? '' ), 'addr' => (string) ( $c['addr'] ?? '' ), 'city' => (string) ( $c['city'] ?? '' ), 'email' => '', 'src' => 'bill', 'no' => (int) get_post_meta( $bid, '_pp_bill_no', true ) ) );
 		if ( count( $out ) >= 30 ) { break; }
