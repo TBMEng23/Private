@@ -1197,7 +1197,7 @@ button,input,select,textarea{font:inherit}
 .on-vw .lst{display:none}
 .on-vw .vw{display:block!important}
 .on-det .vw,.on-det .lst{display:none!important}
-.vw-nosrch .srow,.vw-nosrch #bt-f,.vw-nosrch .flt,.vw-nosrch .bar .sw{display:none!important}
+.vw-nosrch #srow,.vw-nosrch #bt-f,.vw-nosrch .flt,.vw-nosrch .bar .sw{display:none!important}
 .on-vw #bt-f,.on-vw .flt{display:none!important}
 .wrap{max-width:900px;margin:0 auto;padding:10px 12px}
 .cnt{font-size:13px;color:#5b6b63;margin:2px 4px 8px}
@@ -1320,7 +1320,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 <div class="bar" id="bar">
 	<h1><span><span data-t="ניהול מוצרים">ניהול מוצרים</span> <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-bill" type="button" data-t="🧾 חשבון">🧾 חשבון</button><button class="btn" id="bt-help" type="button" data-t="☰ תפריט">☰ תפריט</button><button class="btn" id="bt-f" type="button" data-t="סינון">סינון</button><button class="btn" id="bt-back" type="button" style="display:none" data-t="→ חזרה">→ חזרה</button></span></h1>
 	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on" data-t="מוצרים">מוצרים</button><button type="button" data-v="brands" data-t="מותגים">מותגים</button><button type="button" data-v="cats" data-t="קטגוריות">קטגוריות</button><button type="button" data-v="scans" data-t="סריקות">סריקות</button><button type="button" data-v="hist" data-t="היסטוריה">היסטוריה</button></div>
-	<div class="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." data-tp="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button" data-t="חפש">חפש</button><button class="btn pri" id="bt-scan" type="button" data-t="📷 סריקה">📷 סריקה</button><input type="file" id="scanf" accept="image/*" capture="environment" hidden></div>
+	<div class="srow" id="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." data-tp="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button" data-t="חפש">חפש</button><button class="btn pri" id="bt-scan" type="button" data-t="📷 סריקה">📷 סריקה</button><input type="file" id="scanf" accept="image/*" capture="environment" hidden></div>
 	<label class="sw"><input type="checkbox" id="f-all"><span data-t="הצג גם מוצרים שבמחסן (לא מוצגים באתר)">הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
 	<div class="flt" id="flt">
 		<select id="f-brand"></select>
