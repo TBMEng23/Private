@@ -588,13 +588,23 @@ function pp_app_barcode_info( $r ) {
 	$res = get_transient( $ck );
 	if ( ! is_array( $res ) ) {
 		$on = array();
-		foreach ( array( 'products?sku=', 'products?type=variation&sku=' ) as $q ) {
-			$rr = wp_remote_get( 'https://homepetcenter.co.il/wp-json/wc/store/v1/' . $q . rawurlencode( $c ), array( 'timeout' => 8 ) );
+		foreach ( array( 'products?sku=', 'products?type=variation&sku=', 'R:products?sku=' ) as $q ) {
+			$host = 'homepetcenter.co.il';
+			if ( 0 === strpos( $q, 'R:' ) ) {
+				if ( $on ) { break; }
+				$host = 'premio.co.il';
+				$q    = substr( $q, 2 );
+			}
+			$rr = wp_remote_get( 'https://' . $host . '/wp-json/wc/store/v1/' . $q . rawurlencode( $c ), array( 'timeout' => 8 ) );
 			if ( is_wp_error( $rr ) || 200 !== wp_remote_retrieve_response_code( $rr ) ) { continue; }
 			$j = json_decode( wp_remote_retrieve_body( $rr ), true );
 			if ( ! empty( $j[0] ) ) {
 				$x    = $j[0];
 				$pid  = ! empty( $x['parent'] ) ? (int) $x['parent'] : (int) $x['id'];
+				if ( 'premio.co.il' === $host ) {
+					$on[] = array( 'src' => 'Randi Pets (היבואן של פרמיו)', 'parent' => 1, 'name' => html_entity_decode( wp_strip_all_tags( (string) $x['name'] ), ENT_QUOTES, 'UTF-8' ), 'img' => isset( $x['images'][0]['thumbnail'] ) ? $x['images'][0]['thumbnail'] : '', 'url' => isset( $x['permalink'] ) ? $x['permalink'] : '', 'price' => '', 'hpc' => 0 );
+					break;
+				}
 				$raw  = $x;
 				$on[] = array( 'src' => 'Home Pet Center', 'parent' => ! empty( $x['parent'] ) ? 1 : 0, 'name' => html_entity_decode( wp_strip_all_tags( (string) $x['name'] ), ENT_QUOTES, 'UTF-8' ), 'img' => isset( $x['images'][0]['thumbnail'] ) ? $x['images'][0]['thumbnail'] : '', 'url' => isset( $x['permalink'] ) ? $x['permalink'] : '', 'price' => isset( $x['prices']['price'] ) ? ( (int) $x['prices']['price'] / pow( 10, (int) $x['prices']['currency_minor_unit'] ) ) : '', 'hpc' => $pid );
 				break;
