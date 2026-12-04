@@ -1864,7 +1864,7 @@ function showBill(){var s=billTotal();var h='<div class="box billtop"><div class
 	if(!BILL.length)h+='<div class="ld">'+T('החשבון ריק – סרוק מוצר או חפש לפי שם')+'</div>';
 	BILL.forEach(function(x,i){h+='<div class="box bl"><div class="bln"><b>'+esc(x.n)+'</b><button type="button" class="x" data-bd="'+i+'" aria-label="'+T('הסר')+'">✕</button></div><div class="blr"><label><span>'+T('מחיר ליחידה')+'</span><input data-bpr="'+i+'" inputmode="decimal" value="'+(x.p!=null?money(x.p):'')+'" placeholder="'+T('אין מחיר')+'"></label><label><span>'+T('כמות')+'</span><div class="qbox"><button type="button" data-bm="'+i+'">−</button><input data-bq="'+i+'" inputmode="numeric" value="'+x.q+'"><button type="button" data-bpl="'+i+'">+</button></div></label><div class="blt">₪'+(x.p!=null?money(Math.round(lineTot(x)*100)/100):'—')+'</div></div>'+(x.dq>=2&&x.dp>0?'<div class="mut" style="color:#e53935;font-weight:600">'+T('מבצע ')+x.dq+T(' ב-')+money(x.dp)+' ₪'+(x.q>=x.dq?' ✓':'')+'</div>':'')+'</div>'});
 	if(BILL.length)h+='<div class="box bl bldisc"><b>'+T('הנחה')+'</b><div class="bldr"><input id="bl-dv" inputmode="decimal" value="'+(+BDISC.v>0?BDISC.v:'')+'" placeholder="0"><div class="bldt"><button type="button" data-bdt="%" class="'+(BDISC.t==='%'?'on':'')+'">%</button><button type="button" data-bdt="₪" class="'+(BDISC.t!=='%'?'on':'')+'">₪</button></div>'+(s.d>0?'<button type="button" class="x" id="bl-dx" aria-label="'+T('בטל הנחה')+'">✕</button>':'')+'</div>'+(s.d>0?'<div class="mut">'+T('הנחה')+': ₪'+money(s.d)+' · '+T('לתשלום')+': ₪'+money(s.t)+'</div>':'')+'</div>';
-	if(BILL.length){var cu=BCUST;h+='<div class="box bl bcust"><b>'+T('פרטי לקוח (לא חובה)')+'</b><div class="srow" style="margin-top:8px"><input id="bc-find" type="search" placeholder="'+T('🔎 לקוח קיים – חיפוש לפי שם או טלפון')+'" style="margin-top:0"><button type="button" class="btn" id="bc-go">'+T('חפש')+'</button></div><div id="bc-res"></div>'+(cu.uid?'<div class="bclink">✓ '+T('לקוח רשום באתר – הרכישה תירשם בחשבון שלו באתר. כשמסמנים "שולם" ייצברו לו נקודות ויישלח לו מייל עם ההזמנה ויתרת הנקודות (גם ב"נשלח משלוח")')+'</div>':'')+'<input id="bc-name" placeholder="'+T('שם הלקוח')+'" value="'+esc(cu.name||'')+'">'+'<input id="bl-ph" type="tel" inputmode="tel" dir="ltr" placeholder="'+T('טלפון הלקוח, למשל 050-1234567')+'" value="'+esc(BPH)+'">'+'<label class="bcship"><input type="checkbox" id="bc-ship"'+(cu.ship?' checked':'')+'> '+T('משלוח הביתה')+'</label>'+'<div id="bc-adr"'+(cu.ship||cu.addr||cu.city?'':' hidden')+'><input id="bc-addr" placeholder="'+T('רחוב ומספר בית')+'" value="'+esc(cu.addr||'')+'"><input id="bc-city" placeholder="'+T('יישוב')+'" value="'+esc(cu.city||'')+'"></div>'+'<textarea id="bc-notes" rows="2" placeholder="'+T('הערות (למשל: הזמנה טלפונית, שעת משלוח)')+'">'+esc(cu.notes||'')+'</textarea></div>';h+='<div class="box bl"><div class="bact"><button type="button" class="btn" id="bl-save">💾 '+T(BCUR.id?'שמור שינויים':'שמור חשבון')+'</button><button type="button" class="btn" id="bl-pdf">🖨️ '+T('הדפסה / PDF')+'</button></div><button type="button" class="btn pri full" id="bl-wa" style="margin-top:8px">'+T('שלח חשבון בוואטסאפ')+'</button><div class="mut">'+T('בהודעה יופיעו מספר החשבון, המוצרים, הסה״כ, קישור לחשבון להדפסה וקישור להצטרפות למועדון הלקוחות.')+'</div></div>'}
+	if(BILL.length){var cu=BCUST;h+='<div class="box bl bcust"><b>'+T('פרטי לקוח (לא חובה)')+'</b><div class="srow" style="margin-top:8px"><input id="bc-find" type="search" placeholder="'+T('🔎 לקוח קיים – חיפוש לפי שם או טלפון')+'" style="margin-top:0"><button type="button" class="btn" id="bc-go">'+T('חפש')+'</button></div><div id="bc-res"></div>'+(cu.uid?'<div class="bclink">✓ '+T('לקוח רשום באתר – הרכישה תירשם בחשבון שלו באתר. כשמסמנים "שולם" ייצברו לו נקודות ויישלח לו מייל עם ההזמנה ויתרת הנקודות (גם ב"נשלח משלוח")')+'</div>':'')+'<input id="bc-name" placeholder="'+T('שם הלקוח')+'" value="'+esc(cu.name||'')+'">'+'<input id="bl-ph" type="tel" inputmode="tel" dir="ltr" placeholder="'+T('טלפון הלקוח, למשל 050-1234567')+'" value="'+esc(BPH)+'">'+'<label class="bcship"><input type="checkbox" id="bc-ship"'+(cu.ship?' checked':'')+'> '+T('משלוח הביתה')+'</label>'+'<div id="bc-adr"'+(cu.ship||cu.addr||cu.city?'':' hidden')+'><input id="bc-addr" placeholder="'+T('רחוב ומספר בית')+'" value="'+esc(cu.addr||'')+'"><input id="bc-city" placeholder="'+T('יישוב')+'" value="'+esc(cu.city||'')+'"></div>'+'<textarea id="bc-notes" rows="2" placeholder="'+T('הערות (למשל: הזמנה טלפונית, שעת משלוח)')+'">'+esc(cu.notes||'')+'</textarea></div>';h+='<div class="box bl"><div class="bact"><button type="button" class="btn" id="bl-save">💾 '+T(BCUR.id?'שמור שינויים':'שמור חשבון')+'</button><button type="button" class="btn" id="bl-pdf">🖨️ '+T('הדפסה / PDF')+'</button></div><button type="button" class="btn pri full" id="bl-wa" style="margin-top:8px">'+T('שלח חשבון בוואטסאפ')+'</button><div class="bact"><button type="button" class="btn'+(BCUR.status==='paid'?' pri':'')+'" data-qst="paid">✓ '+T('שולם')+'</button><button type="button" class="btn'+(BCUR.status==='shipped'?' pri':'')+'" data-qst="shipped">🚚 '+T('נשלח משלוח')+'</button></div><div class="mut">'+T('בהודעה יופיעו מספר החשבון, המוצרים, הסה״כ, קישור לחשבון להדפסה וקישור להצטרפות למועדון הלקוחות.')+'</div></div>'}
 	if(BILL.length)h+='<button type="button" class="btn red full" id="bl-clear">'+T('נקה – חשבון חדש')+'</button>';
 	$('#vw').innerHTML=h}
 document.addEventListener('click',function(e){if(view!=='bill')return;var t=e.target;
@@ -1873,6 +1873,7 @@ document.addEventListener('click',function(e){if(view!=='bill')return;var t=e.ta
 	if(t.closest('#bl-wa')){bcRead();var ph=BPH;if(ph.replace(/\D/g,'').length<9){toast(T('צריך להזין מספר טלפון של הלקוח'));$('#bl-ph').focus();return}var w=window.open('about:blank','_blank');billStore().then(function(b){var go=function(){var u='https://wa.me/'+waNum(ph)+'?text='+encodeURIComponent(billText());if(w&&!window.PPApp)w.location.href=u;else{if(w)w.close();location.href=u}};if(b.status==='open')return api(C.base+'bills/'+b.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'sent'})}).then(function(x){BCUR.status=x.status;bcSave();go()});go()}).catch(function(e){if(w)w.close();toast(e.message,1)});return}
 	if(t.closest('#bc-go')){custFind();return}
 	var cf=t.closest('[data-cust]');if(cf){var c=JSON.parse(cf.dataset.cust);BCUST.uid=c.uid||0;BCUST.phone=c.phone||'';$('#bc-name').value=c.name||'';$('#bl-ph').value=c.phone||'';$('#bc-addr').value=c.addr||'';$('#bc-city').value=c.city||'';if(c.addr||c.city)$('#bc-adr').hidden=false;$('#bc-res').innerHTML='';$('#bc-find').value='';bcRead();toast(T('פרטי הלקוח מולאו'));showBill();return}
+	var qs=t.closest('[data-qst]');if(qs){var stv=qs.dataset.qst;billStore().then(function(b){return api(C.base+'bills/'+b.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:stv})})}).then(function(x){BCUR.status=x.status;BCUR.earn=x.earn;BCUR.earned=x.earned;BCUR.pts=x.pts;bcSave();toast(T('חשבון מס׳ ')+x.no+' – '+T(BSTS[x.status]));showBill()}).catch(function(e){toast(e.message,1)});return}
 	if(t.closest('#bl-save')){billStore().then(function(b){toast(T('נשמר – חשבון מס׳ ')+b.no);showBill()}).catch(function(e){toast(e.message,1)});return}
 	if(t.closest('#bl-pdf')){billStore().then(function(b){location.href=b.url}).catch(function(e){toast(e.message,1)});return}
 	if(t.closest('#bl-list')){bcRead();setView('bills');return}
@@ -2096,6 +2097,7 @@ function pp_bill_status( WP_REST_Request $r ) {
 	update_post_meta( $id, '_pp_bill_st', $st );
 	pp_bill_hist( $id, 'סטטוס: ' . $S[ $st ] );
 	pp_bill_sync_order( $id );
+	pp_bill_admin_mail( $id );
 	return pp_bill_get( $id );
 }
 function pp_bill_list( WP_REST_Request $r ) {
@@ -2359,3 +2361,49 @@ add_action( 'woocommerce_email_after_order_table', function ( $o, $sent_to_admin
 		}
 	}
 }, 20, 2 );
+
+/* ---------- מייל למנהל על כל הזמנה / מכירה מהחנות (לכל הלקוחות) ---------- */
+function pp_bill_admin_mail( $id ) {
+	$b = pp_bill_get( $id );
+	if ( ! $b ) { return; }
+	$sent = get_post_meta( $id, '_pp_bill_mailed', true );
+	$sent = is_array( $sent ) ? array_values( array_filter( $sent ) ) : array();
+	$st   = $b['status'];
+	$kind = '';
+	if ( in_array( $st, array( 'sent', 'shipped', 'paid' ), true ) && ! $sent ) {
+		$kind = 'paid' === $st ? 'מכירה בחנות' : 'הזמנה חדשה מהחנות';
+	} elseif ( 'paid' === $st && $sent && ! in_array( 'paid', $sent, true ) ) {
+		$kind = 'שולם';
+	} elseif ( 'cancel' === $st && $sent && ! in_array( 'cancel', $sent, true ) ) {
+		$kind = 'בוטל';
+	}
+	if ( ! $kind ) { return; }
+	$set = get_option( 'woocommerce_new_order_settings', array() );
+	$to  = ! empty( $set['recipient'] ) ? $set['recipient'] : get_option( 'admin_email' );
+	$S   = pp_bill_statuses();
+	$c   = $b['cust'] ?? array();
+	$m   = function ( $v ) { return '₪' . number_format( (float) $v, 2 ); };
+	$chan = ! empty( $c['ship'] ) ? 'הזמנה הביתה דרך החנות' : 'נרכש בחנות';
+	$rows = '';
+	foreach ( (array) $b['lines'] as $l ) {
+		$lt    = null === $l['p'] ? null : ( ( $l['dq'] >= 2 && $l['dp'] > 0 && $l['q'] >= $l['dq'] ) ? floor( $l['q'] / $l['dq'] ) * $l['dp'] + ( $l['q'] % $l['dq'] ) * $l['p'] : $l['p'] * $l['q'] );
+		$rows .= '<tr><td style="padding:6px;border-bottom:1px solid #eee">' . esc_html( $l['n'] ) . '</td><td style="padding:6px;border-bottom:1px solid #eee">' . (int) $l['q'] . '</td><td style="padding:6px;border-bottom:1px solid #eee">' . ( null === $lt ? '—' : esc_html( $m( $lt ) ) ) . '</td></tr>';
+	}
+	$who  = wp_get_current_user();
+	$html = '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:14px;color:#1d2b25">'
+		. '<h2 style="color:#1f6b4f;margin:0 0 6px">' . esc_html( $kind ) . ' – חשבון מס׳ ' . (int) $b['no'] . '</h2>'
+		. '<p style="margin:0 0 10px">' . esc_html( $chan ) . ' · סטטוס: <b>' . esc_html( $S[ $st ] ?? $st ) . '</b> · עודכן ע״י ' . esc_html( $who && $who->ID ? $who->display_name : '' ) . ' · ' . esc_html( mysql2date( 'd.m.Y H:i', current_time( 'mysql' ) ) ) . '</p>'
+		. ( array_filter( array( $c['name'] ?? '', $c['phone'] ?? '' ) ) ? '<p style="margin:0 0 4px">לקוח: <b>' . esc_html( $c['name'] ?? '' ) . '</b> ' . esc_html( $c['phone'] ?? '' ) . ( ! empty( $c['uid'] ) ? ' (רשום באתר)' : '' ) . '</p>' : '' )
+		. ( ! empty( $c['ship'] ) ? '<p style="margin:0 0 4px">משלוח ל: ' . esc_html( trim( ( $c['addr'] ?? '' ) . ', ' . ( $c['city'] ?? '' ), ', ' ) ) . '</p>' : '' )
+		. ( ! empty( $c['notes'] ) ? '<p style="margin:0 0 4px">הערות: ' . esc_html( $c['notes'] ) . '</p>' : '' )
+		. '<table style="border-collapse:collapse;width:100%;margin-top:8px"><tr style="background:#1f6b4f;color:#fff"><th style="padding:6px;text-align:right">מוצר</th><th style="padding:6px;text-align:right">כמות</th><th style="padding:6px;text-align:right">סה״כ</th></tr>' . $rows . '</table>'
+		. ( ( $b['d'] ?? 0 ) > 0 ? '<p style="margin:8px 0 0">לפני הנחה ' . esc_html( $m( $b['sub'] ) ) . ' · הנחה ' . esc_html( $m( $b['d'] ) ) . '</p>' : '' )
+		. '<p style="font-size:18px;margin:8px 0"><b>סה״כ: ' . esc_html( $m( $b['t'] ) ) . '</b></p>'
+		. '<p><a href="' . esc_url( $b['url'] ) . '">לצפייה בחשבון</a></p></div>';
+	$subj = '[Pet Products] ' . $kind . ' – חשבון מס׳ ' . (int) $b['no'] . ' – ' . $m( $b['t'] );
+	if ( wp_mail( $to, $subj, $html, array( 'Content-Type: text/html; charset=UTF-8' ) ) ) {
+		$sent[] = 'cancel' === $st ? 'cancel' : ( 'paid' === $st ? 'paid' : 'new' );
+		update_post_meta( $id, '_pp_bill_mailed', array_values( array_unique( array_filter( $sent ) ) ) );
+		pp_bill_hist( $id, 'נשלח מייל למנהל: ' . $kind );
+	}
+}
