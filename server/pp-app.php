@@ -433,6 +433,8 @@ function pp_app_item_data( $p ) {
 	$tags  = wp_get_post_terms( $id, 'product_tag', array( 'fields' => 'names' ) );
 	$row['sku']       = $p->get_sku();
 	$row['sup']       = (string) get_post_meta( $id, '_pp_sup', true );
+	$sa               = pp_sup_for( $id );
+	$row['sup_auto']  = $sa[1] ? $sa[0] : '';
 	$row['min']       = get_post_meta( $id, '_pp_min', true );
 	$row['oq']        = get_post_meta( $id, '_pp_oq', true );
 	$row['gtin']      = method_exists( $p, 'get_global_unique_id' ) ? $p->get_global_unique_id() : '';
@@ -758,13 +760,23 @@ function pp_suppliers_post( $r ) {
 	if ( 'del' === $op ) {
 		$id = (string) $r['id'];
 		unset( $l[ $id ] );
+	} elseif ( 'brands' === $op ) {
+		$id = (string) $r['id'];
+		if ( ! isset( $l[ $id ] ) ) { return new WP_Error( 'pp_bad', 'ספק לא נמצא', array( 'status' => 404 ) ); }
+		$bs = array_values( array_unique( array_filter( array_map( 'intval', (array) $r['brands'] ) ) ) );
+		$l[ $id ]['brands'] = $bs;
+		$nm = array();
+		foreach ( $bs as $b ) { $t = get_term( $b, 'product_brand' ); if ( $t && ! is_wp_error( $t ) ) { $nm[] = $t->name; } }
+		pp_act( 0, 'ספקים', 'מותגים של ' . $l[ $id ]['name'] . ': ' . ( $nm ? implode( ', ', $nm ) : 'ללא' ) );
 	} else {
 		$name = trim( wp_strip_all_tags( (string) $r['name'] ) );
 		if ( '' === $name ) { return new WP_Error( 'pp_bad', 'יש להזין שם ספק', array( 'status' => 400 ) ); }
 		$id = (string) $r['id'];
 		if ( '' === $id || ! isset( $l[ $id ] ) ) { $id = 's' . substr( md5( $name . microtime() ), 0, 8 ); }
+		$keep = isset( $l[ $id ]['brands'] ) ? $l[ $id ]['brands'] : array();
 		$l[ $id ] = array(
 			'id'      => $id,
+			'brands'  => $keep,
 			'name'    => $name,
 			'contact' => trim( wp_strip_all_tags( (string) $r['contact'] ) ),
 			'phone'   => preg_replace( '/[^\d+]/', '', (string) $r['phone'] ),
@@ -775,6 +787,17 @@ function pp_suppliers_post( $r ) {
 	}
 	update_option( 'pp_suppliers', $l, false );
 	return array_values( $l );
+}
+/* הספק של מוצר: מה שנקבע במוצר, אחרת לפי המותג */
+function pp_sup_for( $pid ) {
+	$sl  = pp_suppliers();
+	$sup = (string) get_post_meta( $pid, '_pp_sup', true );
+	if ( '' !== $sup && isset( $sl[ $sup ] ) ) { return array( $sup, false ); }
+	$b = wp_get_post_terms( $pid, 'product_brand', array( 'fields' => 'ids' ) );
+	if ( ! is_wp_error( $b ) && $b ) {
+		foreach ( $sl as $k => $x ) { if ( ! empty( $x['brands'] ) && array_intersect( array_map( 'intval', $b ), array_map( 'intval', $x['brands'] ) ) ) { return array( $k, true ); } }
+	}
+	return array( '', false );
 }
 /* מוצרים וגדלים שהמלאי שלהם הגיע למינימום, מקובצים לפי ספק */
 function pp_reorder_get() {
@@ -791,8 +814,7 @@ function pp_reorder_get() {
 		$isv = $o->is_type( 'variation' );
 		$pid = $isv ? (int) $o->get_parent_id() : $oid;
 		if ( 'trash' === get_post_status( $pid ) ) { continue; }
-		$sup = (string) get_post_meta( $pid, '_pp_sup', true );
-		if ( '' !== $sup && ! isset( $sl[ $sup ] ) ) { $sup = ''; }
+		list( $sup ) = pp_sup_for( $pid );
 		$oq  = get_post_meta( $oid, '_pp_oq', true );
 		$oq  = '' === $oq ? max( 1, $min * 2 - $qty ) : (int) $oq;
 		$cost = get_post_meta( $oid, '_pp_cost', true );
@@ -1423,7 +1445,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .toast.bad{background:#b42318}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.on{display:flex}
-.rol{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #eef2ef;padding:8px 0}.rol>div{flex:1;min-width:0}.rol label{width:84px;flex:none}.rol label span{display:block;font-size:12px;color:#667}.rol input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.scbox .fg input,.scbox .fg textarea{width:100%}
+.rol{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #eef2ef;padding:8px 0}.rol>div{flex:1;min-width:0}.rol label{width:84px;flex:none}.sbtn{display:flex;flex-direction:column;gap:6px;flex:none}.bch button{border:0;background:none;color:#b42318;font-size:13px;padding:0 2px;cursor:pointer}.scbox .srow input{width:100%}.rol label span{display:block;font-size:12px;color:#667}.rol input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.scbox .fg input,.scbox .fg textarea{width:100%}
 .billtop .srow input,.scbox .srow input{flex:1;min-width:0;border:1px solid #cfd8d3;border-radius:10px;padding:10px;font-size:16px;background:#fff}.billtop h3{margin:0 0 6px}.billsum{display:flex;justify-content:space-between;align-items:baseline;font-size:18px}.billsum b{font-size:30px;color:#1f6b4f}.bl{padding:10px 12px}.bln{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.bln .x{border:0;background:#f3e3e3;color:#b42318;border-radius:8px;width:32px;height:32px;flex:none;font-size:16px}.blr{display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;margin-top:8px}.blr label span{display:block;font-size:12px;color:#667}.blr input{width:100%;border:1px solid #cfd8d3;border-radius:8px;padding:8px;font-size:16px;text-align:center}.qbox{display:flex;gap:4px}.qbox button{width:38px;border:0;border-radius:8px;background:#e7efe9;font-size:20px;font-weight:700}.qbox input{min-width:0}.blt{font-weight:700;font-size:17px;padding-bottom:8px;white-space:nowrap}
 .scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}.scon{display:flex;gap:10px;align-items:center;background:#f4f8f6;border-radius:10px;padding:8px;margin:6px 0}.scon img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px}.scadd{color:#9a6400;font-weight:600}.card.sq{display:flex;gap:10px;align-items:flex-start;cursor:default}.card.sq>img,.card.sq>.ni{width:64px;height:64px;object-fit:contain;flex:none;background:#fff;border-radius:8px}.card.sq .cb{flex:1;min-width:0}.sqb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
@@ -1595,7 +1617,7 @@ function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
 	h+='</div>';
 	h+=T('<div class="box"><h3>מותג וקטגוריות</h3>')+(E?fld(T('מותג'),'<select data-pf="brand">'+brandOpts(d.brand_id)+'</select>',1):'<div>'+esc(d.brand||T('ללא מותג'))+'</div>')+
 		T('<div class="f"><span>קטגוריות</span><div class="chips">')+(d.cat_ids.map(function(id){return '<span class="tg">'+esc(catName(id))+'</span>'}).join('')||T('<span class="mut">ללא</span>'))+'</div></div>'+(E?T('<button type="button" class="btn" data-do="cats">שינוי קטגוריות</button><div id="catp"></div>'):'')+'</div>';
-	if(E){var so='<option value="">'+T('בלי ספק')+'</option>'+(SUPS||[]).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===d.sup?' selected':'')+'>'+esc(x.name)+'</option>'}).join('');h+='<div class="box"><h3>'+T('ספק')+'</h3>'+fld(T('מי מספק את המוצר'),'<select data-pf="sup">'+so+'</select>',1)+'<button type="button" class="btn" data-do="sup-new">+ '+T('ספק חדש')+'</button><div class="mut">'+T('כשהמלאי יגיע ל"מלאי מינימום" (בתיבת המחירים), המוצר יופיע בלשונית "ספקים" להזמנה מהספק הזה.')+'</div></div>'}
+	if(E){var so='<option value="">'+(d.sup_auto?T('לפי המותג'):T('בלי ספק'))+'</option>'+(SUPS||[]).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===d.sup?' selected':'')+'>'+esc(x.name)+'</option>'}).join('');h+='<div class="box"><h3>'+T('ספק')+'</h3>'+fld(T('מי מספק את המוצר'),'<select data-pf="sup">'+so+'</select>',1)+(d.sup_auto&&!d.sup?'<div class="mut" style="margin:0 0 6px">'+T('לפי המותג – הספק הוא: ')+'<b>'+esc(supName(d.sup_auto))+'</b>'+T(' (אפשר לבחור ספק אחר למוצר הזה)')+'</div>':'')+'<button type="button" class="btn" data-do="sup-new">+ '+T('ספק חדש')+'</button><div class="mut">'+T('כשהמלאי יגיע ל"מלאי מינימום" (בתיבת המחירים), המוצר יופיע בלשונית "ספקים" להזמנה מהספק הזה.')+'</div></div>'}
 	h+=T('<div class="box"><h3>פרטים</h3>');
 	if(E){h+='<div class="fg">'+fld(T('מק"ט'),'<input data-pf="sku" value="'+esc(d.sku)+'">')+fld(T('ברקוד'),'<input data-pf="gtin" inputmode="numeric" value="'+esc(d.gtin)+'">');if(!vs)h+=fld(T('משקל (ק"ג)'),'<input data-pf="weight" inputmode="decimal" value="'+esc(d.weight)+'">');h+='</div>'}
 	var inf=E?[[T('מזהה באתר'),d.id],[T('עודכן לאחרונה'),d.modified]]:[[T('מק"ט'),d.sku],[T('ברקוד'),d.gtin],[T('משקל (ק"ג)'),d.weight],[T('מזהה באתר'),d.id],[T('עודכן לאחרונה'),d.modified]];
@@ -1762,7 +1784,7 @@ function loadSup(){$('#vw').innerHTML=T('<div class="ld">טוען...</div>');Pro
 	RO.forEach(function(g,gi){var sn=g.sup?g.sup.name:T('בלי ספק');h+='<div class="box"><h3>'+esc(sn)+(g.sup&&g.sup.contact?' <small class="mut">· '+esc(g.sup.contact)+'</small>':'')+'</h3>';
 		g.items.forEach(function(x,ii){h+='<div class="rol"><div><a href="#" data-open="'+x.id+'">'+esc(x.name)+'</a><div class="mut">'+T('במלאי')+': '+x.qty+' · '+T('מינימום')+': '+x.min+(x.cost!=null?' · ₪'+money(x.cost)+' '+T('ליח׳'):'')+'</div></div><label><span>'+T('להזמין')+'</span><input data-roq="'+gi+'-'+ii+'" inputmode="numeric" value="'+x.oq+'"></label></div>'});
 		h+=(g.sup?'<button type="button" class="btn pri full" data-ropo="'+gi+'">'+T('הכנת הזמנה ל-')+esc(sn)+'</button>':'<div class="mut">'+T('כדי להזמין – קבע ספק במוצרים האלה.')+'</div>')+'</div>'});
-	h+='<div class="box"><h3>'+T('ספקים')+'</h3>'+(SUPS.length?SUPS.map(function(s){return '<div class="rol"><div><b>'+esc(s.name)+'</b><div class="mut">'+esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))+'</div>'+(s.notes?'<div class="mut">'+esc(s.notes)+'</div>':'')+'</div><button type="button" class="btn" data-sedit="'+esc(s.id)+'">'+T('עריכה')+'</button></div>'}).join(''):'<div class="mut">'+T('עוד אין ספקים')+'</div>')+'<button type="button" class="btn pri full" id="s-add" style="margin-top:8px">+ '+T('ספק חדש')+'</button></div>';
+	h+='<div class="box"><h3>'+T('ספקים')+'</h3>'+(SUPS.length?SUPS.map(function(s){return '<div class="rol"><div><b>'+esc(s.name)+'</b><div class="mut">'+esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))+'</div>'+(s.notes?'<div class="mut">'+esc(s.notes)+'</div>':'')+'<div class="chips" style="margin-top:4px">'+((s.brands||[]).map(function(b){return '<span class="tg">'+esc(brandNm(b))+'</span>'}).join('')||'<span class="mut">'+T('עוד לא שויכו מותגים')+'</span>')+'</div></div><div class="sbtn"><button type="button" class="btn pri" data-sbr="'+esc(s.id)+'">'+T('מותגים')+'</button><button type="button" class="btn" data-sedit="'+esc(s.id)+'">'+T('עריכה')+'</button></div></div>'}).join(''):'<div class="mut">'+T('עוד אין ספקים')+'</div>')+'<button type="button" class="btn pri full" id="s-add" style="margin-top:8px">+ '+T('ספק חדש')+'</button></div>';
 	if(po.length)h+='<div class="box"><h3>'+T('הזמנות שנשלחו')+'</h3>'+po.slice(0,30).map(function(o){return '<div class="hr"><div class="hm">#'+o.n+' · '+esc(fmtT(o.t))+(o.u?' · '+esc(o.u):'')+' · '+esc(o.via==='wa'?'WhatsApp':(o.via==='mail'?T('מייל'):T('הועתק')))+'</div><b>'+esc(o.sname)+'</b><div class="mut">'+o.items.map(function(i){return esc(i.name)+' ×'+i.q}).join(' · ')+(o.total?' · ₪'+money(o.total):'')+'</div></div>'}).join('')+'</div>';
 	$('#vw').innerHTML=h}).catch(function(e){$('#vw').innerHTML='<div class="ld">'+esc(e.message)+'</div>'})}
 function poText(g,lines,total){var s=g.sup;var d=new Date();var t=T('שלום')+(s.contact?' '+s.contact:'')+',\n'+T('הזמנה מ-Pet Products')+' ('+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'):\n\n';
@@ -1778,6 +1800,19 @@ function poPrep(gi){var g=RO[gi];var lines=[];g.items.forEach(function(x,ii){var
 		if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
 document.addEventListener('click',function(e){if(view!=='sup')return;var t=e.target;if(t.closest('#s-add')){supForm();return}var b=t.closest('[data-sedit]');if(b){var s=(SUPS||[]).filter(function(x){return x.id===b.dataset.sedit})[0];supForm(s);return}b=t.closest('[data-ropo]');if(b){poPrep(+b.dataset.ropo)}});
 supLoad().catch(function(){});
+function brandNm(id){for(var i=0;i<C.bl.length;i++)if(+C.bl[i][0]===+id)return C.bl[i][1];return '#'+id}
+function supBrands(sid){var s=(SUPS||[]).filter(function(x){return x.id===sid})[0];if(!s)return;var sel=(s.brands||[]).map(Number);
+	var other={};(SUPS||[]).forEach(function(x){if(x.id!==sid)(x.brands||[]).forEach(function(b){other[b]=x.name})});
+	var draw=function(){var q=($('#sb-q')&&$('#sb-q').value||'').trim().toLowerCase();var chips=sel.map(function(b){return '<span class="tg bch">'+esc(brandNm(b))+' <button type="button" data-sbx="'+b+'" aria-label="'+T('הסר')+'">✕</button></span>'}).join('')||'<span class="mut">'+T('עוד לא נבחרו מותגים')+'</span>';
+		var list=C.bl.slice().sort(byName).filter(function(b){return sel.indexOf(+b[0])<0&&(!q||b[1].toLowerCase().indexOf(q)>=0)}).slice(0,80).map(function(b){return '<button type="button" class="btn full scr" data-sba="'+b[0]+'">+ '+esc(b[1])+' <span class="mut">('+b[5]+' '+T('מוצרים')+(other[b[0]]?' · '+T('אצל ')+esc(other[b[0]]):'')+')</span></button>'}).join('');
+		$('#sb-ch').innerHTML=chips;$('#sb-l').innerHTML=list||'<div class="mut">'+T('לא נמצא')+'</div>'};
+	var m=scanBox('<p><b>'+T('המותגים של ')+esc(s.name)+'</b></p><div class="mut">'+T('בחר את המותגים שהספק הזה מספק. מוצרים של המותגים האלה ישויכו אליו להזמנות (אלא אם נקבע במוצר ספק אחר).')+'</div><div class="chips" id="sb-ch" style="margin:8px 0"></div><button type="button" class="btn pri full" id="sb-save">'+T('שמירה')+'</button><div class="srow" style="margin-top:10px"><input id="sb-q" type="search" placeholder="'+T('חיפוש מותג...')+'"></div><div id="sb-l"></div>');
+	draw();$('#sb-q').oninput=draw;
+	m.onclick=function(e){var a=e.target.closest('[data-sba]');if(a){sel.push(+a.dataset.sba);draw();return}var x=e.target.closest('[data-sbx]');if(x){sel=sel.filter(function(b){return b!==+x.dataset.sbx});draw();return}
+		if(e.target.closest('#sb-save')){api(C.base+'suppliers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'brands',id:sid,brands:sel})}).then(function(l){SUPS=l;m.className='modal';toast(T('נשמר ✓'));loadSup()}).catch(function(er){toast(er.message,true)});return}
+		if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
+document.addEventListener('click',function(e){if(view!=='sup')return;var b=e.target.closest('[data-sbr]');if(b)supBrands(b.dataset.sbr)});
+
 reset();
 })();
 </script>
