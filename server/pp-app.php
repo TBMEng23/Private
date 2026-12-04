@@ -298,16 +298,112 @@ add_action( 'login_footer', function () {
 } );
 
 /* ---- חיפוש לפי שם, מק"ט או ברקוד (משמש את רשימת המוצרים) ---- */
-function pp_search_ids( $s ) {
-	global $wpdb;
-	$t    = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'pending', 'private' ), 's' => $s, 'fields' => 'ids', 'posts_per_page' => -1, 'suppress_filters' => false ) );
-	$like = '%' . $wpdb->esc_like( $s ) . '%';
-	$sku  = $wpdb->get_col( $wpdb->prepare(
-		"SELECT DISTINCT IF(p.post_type = 'product_variation', p.post_parent, p.ID) FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ('_sku','_global_unique_id') AND m.meta_value LIKE %s AND p.post_type IN ('product','product_variation')",
-		$like
-	) );
-	return array_values( array_unique( array_filter( array_map( 'intval', array_merge( $t, $sku ) ) ) ) );
+/* ---------- חיפוש חכם: מילים בכל סדר, חלק ממילה, מותג/קטגוריה/מק"ט/ברקוד, יחידות, אותיות שימוש, טעות הקלדה אחת ---------- */
+function pp_norm( $s ) {
+	$s = mb_strtolower( html_entity_decode( wp_strip_all_tags( (string) $s ), ENT_QUOTES, 'UTF-8' ) );
+	$s = preg_replace( '/[\x{0591}-\x{05C7}]/u', '', $s );
+	$s = strtr( $s, array( 'ך' => 'כ', 'ם' => 'מ', 'ן' => 'נ', 'ף' => 'פ', 'ץ' => 'צ', '״' => '', '"' => '', '׳' => '', "'" => '', '`' => '', '×' => ' x ' ) );
+	$s = preg_replace( '/(\d)([^\d\s.,])/u', '$1 $2', $s );
+	$s = preg_replace( '/([^\d\s.,])(\d)/u', '$1 $2', $s );
+	$s = preg_replace( '/[^\p{L}\p{N}\.]+/u', ' ', $s );
+	$s = preg_replace( '/(?<![\p{L}\p{N}])(קילו|קילוגרמ|kg|kgs)(?![\p{L}\p{N}])/u', 'קג', $s );
+	$s = preg_replace( '/(?<![\p{L}\p{N}])(גרמ|gr|g|gram|grams)(?![\p{L}\p{N}])/u', 'גר', $s );
+	$s = preg_replace( '/(?<![\p{L}\p{N}])(ליטר|l|lt|liter|litre)(?![\p{L}\p{N}])/u', 'ליטר', $s );
+	$s = preg_replace( '/(?<![\p{L}\p{N}])(מל|ml)(?![\p{L}\p{N}])/u', 'מל', $s );
+	return trim( preg_replace( '/\s+/u', ' ', $s ) );
 }
+function pp_tok_variants( $t ) {
+	$v = array( $t );
+	$x = $t;
+	for ( $k = 0; $k < 2; $k++ ) {
+		if ( mb_strlen( $x ) >= 4 && false !== mb_strpos( 'והבלמשכ', mb_substr( $x, 0, 1 ) ) ) { $x = mb_substr( $x, 1 ); $v[] = $x; } else { break; }
+	}
+	foreach ( $v as $w ) {
+		if ( mb_strlen( $w ) >= 5 && preg_match( '/(ימ|ות)$/u', $w ) ) { $v[] = mb_substr( $w, 0, -2 ); }
+		if ( mb_strlen( $w ) >= 4 && preg_match( '/ה$/u', $w ) ) { $v[] = mb_substr( $w, 0, -1 ); }
+	}
+	if ( preg_match( '/^0\d{3,}$/', $t ) ) { $v[] = ltrim( $t, '0' ); }
+	return array_values( array_unique( $v ) );
+}
+function pp_lev1( $a, $b ) {
+	$la = mb_strlen( $a ); $lb = mb_strlen( $b );
+	if ( abs( $la - $lb ) > 1 ) { return false; }
+	$A = preg_split( '//u', $a, -1, PREG_SPLIT_NO_EMPTY ); $B = preg_split( '//u', $b, -1, PREG_SPLIT_NO_EMPTY );
+	$i = 0; $j = 0; $d = 0;
+	while ( $i < $la && $j < $lb ) {
+		if ( $A[ $i ] === $B[ $j ] ) { $i++; $j++; continue; }
+		if ( ++$d > 1 ) { return false; }
+		if ( $la > $lb ) { $i++; } elseif ( $lb > $la ) { $j++; } else { $i++; $j++; }
+	}
+	return ( $d + ( $la - $i ) + ( $lb - $j ) ) <= 1;
+}
+/* מנקד חיפוש ($hay = כל השדות, $title = השם) – מחזיר ניקוד או 0 */
+function pp_smart_score( $toks, $hay, $title, $fuzzy = false ) {
+	$sc = 0;
+	$words = null;
+	foreach ( $toks as $t ) {
+		$best = 0;
+		foreach ( pp_tok_variants( $t ) as $v ) {
+			if ( '' === $v ) { continue; }
+			if ( false !== mb_strpos( ' ' . $title . ' ', ' ' . $v . ' ' ) ) { $best = max( $best, 4 ); }
+			elseif ( false !== mb_strpos( $title, $v ) ) { $best = max( $best, 3 ); }
+			elseif ( false !== mb_strpos( $hay, $v ) ) { $best = max( $best, 1.5 ); }
+		}
+		if ( ! $best && $fuzzy && mb_strlen( $t ) >= 4 && ! preg_match( '/^\d+$/', $t ) ) {
+			if ( null === $words ) { $words = array_unique( explode( ' ', $hay ) ); }
+			foreach ( $words as $w ) { if ( mb_strlen( $w ) >= 3 && pp_lev1( $t, $w ) ) { $best = 1; break; } }
+		}
+		if ( ! $best ) { return 0; }
+		$sc += $best;
+	}
+	if ( $toks && 0 === mb_strpos( $title, $toks[0] ) ) { $sc += 2; }
+	return $sc;
+}
+function pp_search_index() {
+	$x = get_transient( 'pp_sidx2' );
+	if ( is_array( $x ) ) { return $x; }
+	global $wpdb;
+	$rows = $wpdb->get_results( "SELECT ID, post_title, post_parent, post_type, post_status FROM {$wpdb->posts} WHERE post_type IN ('product','product_variation') AND post_status NOT IN ('trash','auto-draft','inherit')" );
+	$idx  = array();
+	$par  = array();
+	foreach ( $rows as $r ) {
+		if ( 'product' === $r->post_type ) { $idx[ (int) $r->ID ] = array( 't' => $r->post_title, 'h' => $r->post_title, 'p' => 'publish' === $r->post_status ? 1 : 0 ); }
+		else { $par[ (int) $r->ID ] = (int) $r->post_parent; }
+	}
+	foreach ( $rows as $r ) { if ( 'product_variation' === $r->post_type && isset( $idx[ (int) $r->post_parent ] ) ) { $idx[ (int) $r->post_parent ]['h'] .= ' ' . $r->post_title; } }
+	$meta = $wpdb->get_results( "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ('_sku','_global_unique_id') AND meta_value <> ''" );
+	foreach ( $meta as $m ) {
+		$pid = isset( $idx[ (int) $m->post_id ] ) ? (int) $m->post_id : ( $par[ (int) $m->post_id ] ?? 0 );
+		if ( $pid && isset( $idx[ $pid ] ) ) { $idx[ $pid ]['h'] .= ' ' . $m->meta_value; }
+	}
+	$terms = $wpdb->get_results( "SELECT tr.object_id, t.name FROM {$wpdb->term_relationships} tr JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('product_brand','product_cat','pa_taste')" );
+	foreach ( $terms as $m ) { if ( isset( $idx[ (int) $m->object_id ] ) ) { $idx[ (int) $m->object_id ]['h'] .= ' ' . $m->name; } }
+	$out = array();
+	foreach ( $idx as $id => $v ) { $out[ $id ] = array( pp_norm( $v['t'] ), pp_norm( $v['h'] ), $v['p'] ); }
+	set_transient( 'pp_sidx2', $out, 6 * HOUR_IN_SECONDS );
+	return $out;
+}
+function pp_search_flush() { delete_transient( 'pp_sidx2' ); }
+add_action( 'save_post_product', 'pp_search_flush' );
+add_action( 'save_post_product_variation', 'pp_search_flush' );
+add_action( 'woocommerce_update_product', 'pp_search_flush' );
+add_action( 'set_object_terms', function ( $oid, $terms, $tt, $tax ) { if ( in_array( $tax, array( 'product_brand', 'product_cat', 'pa_taste' ), true ) ) { pp_search_flush(); } }, 10, 4 );
+add_action( 'edited_term', function ( $tid, $ttid, $tax ) { if ( in_array( $tax, array( 'product_brand', 'product_cat', 'pa_taste' ), true ) ) { pp_search_flush(); } }, 10, 3 );
+function pp_search_ids( $s ) {
+	$q = pp_norm( $s );
+	if ( '' === $q ) { return array(); }
+	$toks = array_values( array_filter( explode( ' ', $q ), 'strlen' ) );
+	$idx  = pp_search_index();
+	$res  = array();
+	foreach ( $idx as $id => $v ) { $sc = pp_smart_score( $toks, $v[1], $v[0] ); if ( $sc ) { $res[ $id ] = $sc + $v[2]; } }
+	if ( ! $res ) { foreach ( $idx as $id => $v ) { $sc = pp_smart_score( $toks, $v[1], $v[0], true ); if ( $sc ) { $res[ $id ] = $sc + $v[2]; } } }
+	arsort( $res );
+	return array_map( 'intval', array_keys( $res ) );
+}
+add_filter( 'pp_prices_query_args', function ( $args, $r ) {
+	if ( ! empty( $r['s'] ) && ! empty( $args['post__in'] ) && array( 0 ) !== $args['post__in'] ) { $args['orderby'] = 'post__in'; unset( $args['order'] ); }
+	return $args;
+}, 99, 2 );
 
 /* ---- מוצרים דומים (אותו מוצר בטעם / ניחוח אחר) ---- */
 function pp_name_tokens( $s ) {
@@ -1585,6 +1681,8 @@ var $=function(s){return document.querySelector(s)};
 var gen=0,items=[],page=0,pages=1,total=0,busy=false,cur=-1,view='list',catPar=0,D=null,seq=0,pend=0;
 function esc(s){return String(s==null?'':s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;')}
 function n(v){return v===''||v==null?null:+v}
+function snorm(s){s=String(s||'').toLowerCase().replace(/[\u0591-\u05C7]/g,'').replace(/[ךםןףץ]/g,function(c){return {'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'}[c]}).replace(/[״"׳'`]/g,'').replace(/[^\p{L}\p{N}.]+/gu,' ');return s.trim()}
+function smatch(hay,q){q=snorm(q);if(!q)return true;hay=snorm(hay);return q.split(' ').every(function(t){if(hay.indexOf(t)>=0)return true;if(t.length>=4&&'והבלמשכ'.indexOf(t[0])>=0&&hay.indexOf(t.slice(1))>=0)return true;if(t.length>=5&&/(ימ|ות)$/.test(t)&&hay.indexOf(t.slice(0,-2))>=0)return true;return false})}
 function money(v){return v===''||v==null?'':(+v).toFixed(2).replace('.00','')}
 function prof(cost,price){cost=n(cost);price=n(price);if(cost==null||price==null)return null;var d=price-cost;return{d:d,p:price?Math.round(d/price*100):null}}
 function resTxt(r){if(!r)return T('רווח: —');return T('רווח: <b class="')+(r.d<0?'neg':'')+'">'+r.d.toFixed(2)+' ₪</b>'+(r.p!=null?' · <b class="'+(r.d<0?'neg':'')+'">'+r.p+'%</b>':'')}
@@ -1639,10 +1737,10 @@ $('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.sto
 function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help'||v==='scans'||v==='bill'||v==='bills'||v==='sup');$('#s').value='';$('#s').placeholder=v==='brands'?T('חיפוש מותג...'):(v==='cats'?T('חיפוש קטגוריה...'):T('חיפוש לפי שם, מק״ט או ברקוד...'));
 	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='scans')loadScans();else if(v==='bill')showBill();else if(v==='bills')loadBills();else if(v==='sup')loadSup();else if(v==='help')showHelp();window.scrollTo(0,0)}
 function tile(attr,t,name){var c=allOn()?t[5]+T(' מוצרים')+(t[5]!==t[3]?' · '+t[3]+T(' בחנות'):''):t[3]+T(' מוצרים');return '<div class="tile'+(t[3]?'':' dim')+'" '+attr+'>'+(t[4]?'<img loading="lazy" src="'+esc(t[4])+'" alt="">':'<div class="ni"></div>')+'<b>'+esc(name)+'</b><small>'+c+'</small></div>'}
-function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&b[1].toLowerCase().indexOf(q)<0))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
+function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&!smatch(b[1],q)))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
 	$('#vw').innerHTML='<div class="cnt">'+k+T(' מותגים')+(allOn()?'':T(' עם מוצרים בחנות · להצגת כל המותגים הדלק את המתג למעלה'))+'</div><div class="grid">'+(h||T('<div class="ld">לא נמצא</div>'))+'</div>'}
 function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h='',top='';
-	var list=(q?C.cl.filter(function(c){return c[1].toLowerCase().indexOf(q)>=0||T(c[1]).indexOf(q)>=0}):(kids[par]||[]).slice()).filter(function(c){return cnt(c)>0}).sort(byName);
+	var list=(q?C.cl.filter(function(c){return smatch(c[1]+' '+T(c[1]),q)}):(kids[par]||[]).slice()).filter(function(c){return cnt(c)>0}).sort(byName);
 	if(par&&!q){var pc=C.cl.filter(function(c){return c[0]===par})[0];top='<div class="crumb"><button type="button" class="btn" data-up="'+(pc?pc[2]:0)+T('">→ חזרה</button><button type="button" class="btn pri" data-c="')+par+T('">כל המוצרים ב')+esc(pc?T(pc[1]):'')+'</button></div>'}
 	list.forEach(function(c){var hk=!q&&(kids[c[0]]||[]).some(function(k){return cnt(k)>0});h+=tile((hk?'data-ck':'data-c')+'="'+c[0]+'"',c,T(c[1])+(hk?' ›':''))});
 	$('#vw').innerHTML=top+'<div class="grid">'+(h||T('<div class="ld">לא נמצא</div>'))+'</div>'}
@@ -1969,7 +2067,7 @@ function brandNm(id){for(var i=0;i<C.bl.length;i++)if(+C.bl[i][0]===+id)return C
 function supBrands(sid){var s=(SUPS||[]).filter(function(x){return x.id===sid})[0];if(!s)return;var sel=(s.brands||[]).map(Number);
 	var other={};(SUPS||[]).forEach(function(x){if(x.id!==sid)(x.brands||[]).forEach(function(b){other[b]=x.name})});
 	var draw=function(){var q=($('#sb-q')&&$('#sb-q').value||'').trim().toLowerCase();var chips=sel.map(function(b){return '<span class="tg bch">'+esc(brandNm(b))+' <button type="button" data-sbx="'+b+'" aria-label="'+T('הסר')+'">✕</button></span>'}).join('')||'<span class="mut">'+T('עוד לא נבחרו מותגים')+'</span>';
-		var list=C.bl.slice().sort(byName).filter(function(b){return sel.indexOf(+b[0])<0&&(!q||b[1].toLowerCase().indexOf(q)>=0)}).slice(0,80).map(function(b){return '<button type="button" class="btn full scr" data-sba="'+b[0]+'">+ '+esc(b[1])+' <span class="mut">('+b[5]+' '+T('מוצרים')+(other[b[0]]?' · '+T('אצל ')+esc(other[b[0]]):'')+')</span></button>'}).join('');
+		var list=C.bl.slice().sort(byName).filter(function(b){return sel.indexOf(+b[0])<0&&(!q||smatch(b[1],q))}).slice(0,80).map(function(b){return '<button type="button" class="btn full scr" data-sba="'+b[0]+'">+ '+esc(b[1])+' <span class="mut">('+b[5]+' '+T('מוצרים')+(other[b[0]]?' · '+T('אצל ')+esc(other[b[0]]):'')+')</span></button>'}).join('');
 		$('#sb-ch').innerHTML=chips;$('#sb-l').innerHTML=list||'<div class="mut">'+T('לא נמצא')+'</div>'};
 	var m=scanBox('<p><b>'+T('המותגים של ')+esc(s.name)+'</b></p><div class="mut">'+T('בחר את המותגים שהספק הזה מספק. מוצרים של המותגים האלה ישויכו אליו להזמנות (אלא אם נקבע במוצר ספק אחר).')+'</div><div class="chips" id="sb-ch" style="margin:8px 0"></div><button type="button" class="btn pri full" id="sb-save">'+T('שמירה')+'</button><div class="srow" style="margin-top:10px"><input id="sb-q" type="search" placeholder="'+T('חיפוש מותג...')+'"></div><div id="sb-l"></div>');
 	draw();$('#sb-q').oninput=draw;
@@ -2120,8 +2218,9 @@ function pp_bill_list( WP_REST_Request $r ) {
 	foreach ( $wq->posts as $p ) {
 		$b = pp_bill_get( $p->ID );
 		if ( '' !== $s ) {
-			$hay = $b['no'] . ' ' . ( $b['cust']['name'] ?? '' ) . ' ' . ( $b['cust']['phone'] ?? '' ) . ' ' . preg_replace( '/\D/', '', $b['cust']['phone'] ?? '' );
-			if ( false === mb_stripos( $hay, $s ) ) { continue; }
+			$hay = $b['no'] . ' ' . ( $b['cust']['name'] ?? '' ) . ' ' . ( $b['cust']['phone'] ?? '' ) . ' ' . pp_phone_norm( $b['cust']['phone'] ?? '' ) . ' ' . ( $b['cust']['addr'] ?? '' ) . ' ' . ( $b['cust']['city'] ?? '' ) . ' ' . ( $b['cust']['email'] ?? '' ) . ' ' . implode( ' ', wp_list_pluck( (array) ( $b['lines'] ?? array() ), 'n' ) );
+			$qq  = preg_match( '/^[\d\s\-+()]+$/', $s ) ? pp_phone_norm( $s ) : $s;
+			if ( ! pp_smart_score( array_values( array_filter( explode( ' ', pp_norm( $qq ) ), 'strlen' ) ), pp_norm( $hay ), pp_norm( $b['no'] . ' ' . ( $b['cust']['name'] ?? '' ) ) ) && ! ( preg_match( '/\d{3,}/', $qq ) && false !== strpos( pp_phone_norm( $b['cust']['phone'] ?? '' ), ltrim( preg_replace( '/\D/', '', $qq ), '0' ) ) ) ) { continue; }
 		}
 		unset( $b['hist'] );
 		$out[] = $b;
@@ -2197,38 +2296,57 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}th,td{p
 	exit;
 } );
 /* חיפוש לקוח קיים (רשום באתר או מחשבון קודם) למילוי פרטי החשבון */
+function pp_phone_norm( $p ) {
+	$d = preg_replace( '/\D/', '', (string) $p );
+	if ( 0 === strpos( $d, '972' ) ) { $d = '0' . substr( $d, 3 ); } elseif ( 0 === strpos( $d, '970' ) ) { $d = '0' . substr( $d, 3 ); }
+	return $d;
+}
 function pp_bill_customers( WP_REST_Request $r ) {
 	$s = trim( (string) $r['s'] );
 	if ( mb_strlen( $s ) < 2 ) { return array(); }
-	$dig = preg_replace( '/\D/', '', $s );
+	$dig  = preg_replace( '/\D/', '', $s );
+	$toks = array_values( array_filter( explode( ' ', pp_norm( $s ) ), 'strlen' ) );
+	$isph = strlen( $dig ) >= 3 && strlen( $dig ) >= mb_strlen( preg_replace( '/[\s\-+()]/u', '', $s ) ) - 1;
+	$qd   = $isph ? pp_phone_norm( $dig ) : '';
+	if ( $isph && 0 === strpos( $qd, '0' ) && strlen( $qd ) > 3 ) { $qd2 = ltrim( $qd, '0' ); } else { $qd2 = $qd; }
 	$out = array();
-	$add = function ( $c ) use ( &$out ) {
-		$key = preg_replace( '/\D/', '', $c['phone'] ) ?: mb_strtolower( $c['name'] );
-		if ( '' === $key || isset( $out[ $key ] ) ) { return; }
-		$out[ $key ] = $c;
+	$add = function ( $c, $sc ) use ( &$out ) {
+		$key = pp_phone_norm( $c['phone'] ) ?: mb_strtolower( $c['name'] );
+		if ( '' === $key ) { return; }
+		if ( isset( $out[ $key ] ) ) { if ( 'site' === $c['src'] && 'site' !== $out[ $key ]['src'] ) { $c['sc'] = max( $sc, $out[ $key ]['sc'] ); $out[ $key ] = $c; } return; }
+		$c['sc'] = $sc; $out[ $key ] = $c;
 	};
-	$ids = get_users( array( 'search' => '*' . $s . '*', 'search_columns' => array( 'user_login', 'user_email', 'display_name' ), 'fields' => 'ID', 'number' => 20 ) );
-	$mq  = array( 'relation' => 'OR', array( 'key' => 'billing_first_name', 'value' => $s, 'compare' => 'LIKE' ), array( 'key' => 'billing_last_name', 'value' => $s, 'compare' => 'LIKE' ) );
-	$pd = strlen( $dig ) >= 9 ? substr( $dig, -9 ) : ltrim( $dig, '0' );
-	if ( strlen( $pd ) >= 4 ) { $mq[] = array( 'key' => 'billing_phone', 'value' => $pd, 'compare' => 'LIKE' ); }
-	$ids = array_unique( array_merge( $ids, get_users( array( 'meta_query' => $mq, 'fields' => 'ID', 'number' => 20 ) ) ) );
-	foreach ( array_slice( $ids, 0, 20 ) as $uid ) {
-		$u = get_userdata( $uid );
-		if ( ! $u || array_intersect( (array) $u->roles, array( 'administrator', 'pp_price_editor', 'shop_manager' ) ) ) { continue; }
-		$nm = trim( get_user_meta( $uid, 'billing_first_name', true ) . ' ' . get_user_meta( $uid, 'billing_last_name', true ) ) ?: $u->display_name;
-		$add( array( 'name' => $nm, 'phone' => (string) get_user_meta( $uid, 'billing_phone', true ), 'addr' => trim( get_user_meta( $uid, 'shipping_address_1', true ) ?: get_user_meta( $uid, 'billing_address_1', true ) ), 'city' => (string) ( get_user_meta( $uid, 'shipping_city', true ) ?: get_user_meta( $uid, 'billing_city', true ) ), 'email' => $u->user_email, 'src' => 'site', 'uid' => (int) $uid ) );
+	$match = function ( $name, $phone, $extra ) use ( $isph, $qd, $qd2, $toks ) {
+		if ( $isph ) {
+			$pn = pp_phone_norm( $phone );
+			if ( '' !== $pn && ( false !== strpos( $pn, $qd ) || false !== strpos( $pn, $qd2 ) ) ) { return 0 === strpos( $pn, $qd ) ? 10 : 6; }
+			return 0;
+		}
+		$n = pp_norm( $name );
+		return pp_smart_score( $toks, pp_norm( $name . ' ' . $extra ), $n ) ?: pp_smart_score( $toks, pp_norm( $name . ' ' . $extra ), $n, true );
+	};
+	$users = get_users( array( 'role__not_in' => array( 'administrator', 'pp_price_editor', 'shop_manager', 'editor', 'author' ), 'number' => 3000, 'fields' => array( 'ID', 'display_name', 'user_email' ) ) );
+	foreach ( $users as $u ) {
+		$uid = (int) $u->ID;
+		$fn  = trim( get_user_meta( $uid, 'billing_first_name', true ) . ' ' . get_user_meta( $uid, 'billing_last_name', true ) );
+		$nm  = $fn ?: $u->display_name;
+		$ph  = (string) get_user_meta( $uid, 'billing_phone', true );
+		$ad  = trim( get_user_meta( $uid, 'shipping_address_1', true ) ?: get_user_meta( $uid, 'billing_address_1', true ) );
+		$ct  = (string) ( get_user_meta( $uid, 'shipping_city', true ) ?: get_user_meta( $uid, 'billing_city', true ) );
+		$sc  = $match( $nm, $ph, $u->display_name . ' ' . $u->user_email . ' ' . $ad . ' ' . $ct );
+		if ( $sc ) { $add( array( 'name' => $nm, 'phone' => $ph, 'addr' => $ad, 'city' => $ct, 'email' => $u->user_email, 'src' => 'site', 'uid' => $uid ), $sc + 1 ); }
 	}
-	$bills = get_posts( array( 'post_type' => 'pp_bill', 'post_status' => 'publish', 'numberposts' => 500, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) );
+	$bills = get_posts( array( 'post_type' => 'pp_bill', 'post_status' => 'publish', 'numberposts' => 1000, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) );
 	foreach ( $bills as $bid ) {
 		$b = json_decode( (string) get_post_meta( $bid, '_pp_bill', true ), true );
 		$c = is_array( $b ) && isset( $b['cust'] ) ? $b['cust'] : array();
 		if ( empty( $c['name'] ) && empty( $c['phone'] ) ) { continue; }
-		$hit = ( '' !== ( $c['name'] ?? '' ) && false !== mb_stripos( $c['name'], $s ) ) || ( strlen( $pd ) >= 4 && false !== strpos( preg_replace( '/\D/', '', $c['phone'] ?? '' ), $pd ) );
-		if ( ! $hit ) { continue; }
-		$add( array( 'name' => (string) ( $c['name'] ?? '' ), 'phone' => (string) ( $c['phone'] ?? '' ), 'addr' => (string) ( $c['addr'] ?? '' ), 'city' => (string) ( $c['city'] ?? '' ), 'email' => '', 'src' => 'bill', 'no' => (int) get_post_meta( $bid, '_pp_bill_no', true ) ) );
-		if ( count( $out ) >= 30 ) { break; }
+		$sc = $match( (string) ( $c['name'] ?? '' ), (string) ( $c['phone'] ?? '' ), ( $c['addr'] ?? '' ) . ' ' . ( $c['city'] ?? '' ) . ' ' . ( $c['email'] ?? '' ) );
+		if ( $sc ) { $add( array( 'name' => (string) ( $c['name'] ?? '' ), 'phone' => (string) ( $c['phone'] ?? '' ), 'addr' => (string) ( $c['addr'] ?? '' ), 'city' => (string) ( $c['city'] ?? '' ), 'email' => (string) ( $c['email'] ?? '' ), 'src' => 'bill', 'no' => (int) get_post_meta( $bid, '_pp_bill_no', true ), 'uid' => (int) ( $c['uid'] ?? 0 ) ), $sc ); }
 	}
-	return array_values( $out );
+	$out = array_values( $out );
+	usort( $out, function ( $a, $b ) { return $b['sc'] <=> $a['sc']; } );
+	return array_slice( $out, 0, 30 );
 }
 add_action( 'rest_api_init', function () {
 	register_rest_route( 'pp/v1', '/bill-customers', array( 'methods' => 'GET', 'permission_callback' => function () { return pp_can_prices(); }, 'callback' => 'pp_bill_customers' ) );
