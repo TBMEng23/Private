@@ -1401,7 +1401,7 @@ Object.assign(AR,{"📷 סריקה":"📷 مسح","מזהה ברקוד...":"جا
 function scanStart(){flush();if(window.PPApp&&PPApp.scan){try{PPApp.scan();return}catch(e){}}var f=$('#scanf');f.value='';f.click()}
 window.ppScanned=function(code){code=String(code||'').replace(/\s+/g,'');if(code)scanFind(code)};
 window.ppScanFail=function(m){if(m)toast(m,true)};
-$('#bt-scan').onclick=scanStart;
+$('#bt-scan').onclick=scanStart;$('#bt-scan').textContent=T('📷 סריקה');
 var NOREAD='לא זוהה ברקוד בתמונה. נסה שוב – קרוב, ישר ובאור טוב';
 $('#scanf').onchange=function(){var f=this.files&&this.files[0];if(!f)return;toast(T('מזהה ברקוד...'));decodeImg(f).then(function(c){if(c)scanFind(c);else toast(T(NOREAD),true)}).catch(function(){toast(T(NOREAD),true)})};
 function loadZX(){if(window.ZXing)return Promise.resolve();return new Promise(function(ok,ko){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
