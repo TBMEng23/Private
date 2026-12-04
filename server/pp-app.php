@@ -2038,7 +2038,8 @@ function pp_bill_get( $id ) {
 	$b['updated'] = $p->post_modified;
 	$b['user']    = (string) get_post_meta( $p->ID, '_pp_bill_user', true );
 	$b['url']     = add_query_arg( array( 'pp_bill' => $p->ID, 'k' => get_post_meta( $p->ID, '_pp_bill_k', true ) ), home_url( '/' ) );
-	$b['hist']    = (array) get_post_meta( $p->ID, '_pp_bill_hist', true );
+	$b['hist']    = get_post_meta( $p->ID, '_pp_bill_hist', true );
+	$b['hist']    = is_array( $b['hist'] ) ? array_values( array_filter( $b['hist'], 'is_array' ) ) : array();
 	$lh           = $b['hist'] ? end( $b['hist'] ) : null;
 	$b['luser']   = is_array( $lh ) ? (string) ( $lh['u'] ?? '' ) : '';
 	$b['order']   = (int) get_post_meta( $p->ID, '_pp_bill_order', true );
@@ -2053,7 +2054,8 @@ function pp_bill_get( $id ) {
 	return $b;
 }
 function pp_bill_hist( $id, $txt ) {
-	$h   = (array) get_post_meta( $id, '_pp_bill_hist', true );
+	$h   = get_post_meta( $id, '_pp_bill_hist', true );
+	$h   = is_array( $h ) ? array_values( array_filter( $h, 'is_array' ) ) : array();
 	$u   = wp_get_current_user();
 	$h[] = array( 't' => current_time( 'mysql' ), 'u' => ( $u && $u->ID ) ? $u->display_name : '', 'x' => $txt );
 	update_post_meta( $id, '_pp_bill_hist', $h );
