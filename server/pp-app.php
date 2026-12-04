@@ -1053,6 +1053,19 @@ function pp_app_set_field( $p, $f, $v ) {
 			$p->set_gallery_image_ids( array_slice( $ids, 1 ) );
 			$p->save();
 			return 'עדכן תמונות – ' . ( 1 === count( $ids ) ? 'תמונה אחת' : count( $ids ) . ' תמונות' );
+		case 'img_url':
+			/* הוספת תמונה מכתובת (תמונת יצרן/יבואן) – רק למנהל */
+			if ( ! current_user_can( 'manage_woocommerce' ) ) { throw new Exception( 'אין הרשאה' ); }
+			$u = esc_url_raw( (string) $v );
+			if ( ! preg_match( '#^https://#', $u ) ) { throw new Exception( 'כתובת לא תקינה' ); }
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+			$aid = media_sideload_image( $u, $p->get_id(), $p->get_name(), 'id' );
+			if ( is_wp_error( $aid ) ) { throw new Exception( $aid->get_error_message() ); }
+			if ( ! $p->get_image_id() ) { $p->set_image_id( $aid ); } else { $g = $p->get_gallery_image_ids(); $g[] = $aid; $p->set_gallery_image_ids( $g ); }
+			$p->save();
+			return 'הוסיף תמונה';
 		case 'attr_set':
 			$v = (array) $v;
 			return pp_app_attr_set( $p, isset( $v['key'] ) ? (string) $v['key'] : '', isset( $v['name'] ) ? (string) $v['name'] : '', isset( $v['value'] ) ? (string) $v['value'] : '' );
