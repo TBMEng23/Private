@@ -69,6 +69,21 @@ add_action( 'rest_api_init', function () {
 		'permission_callback' => function () { return pp_can_prices(); },
 		'callback'            => 'pp_app_barcode',
 	) );
+	register_rest_route( 'pp/v1', '/barcode-info', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return pp_can_prices(); },
+		'callback'            => 'pp_app_barcode_info',
+	) );
+	register_rest_route( 'pp/v1', '/scan-log', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return current_user_can( 'manage_woocommerce' ); },
+		'callback'            => function () { return array_reverse( (array) get_option( 'pp_scan_log', array() ) ); },
+	) );
+	register_rest_route( 'pp/v1', '/gtin-batch', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () { return current_user_can( 'manage_woocommerce' ); },
+		'callback'            => 'pp_app_gtin_batch',
+	) );
 	register_rest_route( 'pp/v1', '/activity', array(
 		'methods'             => 'GET',
 		'permission_callback' => function () { return pp_can_prices(); },
@@ -462,7 +477,100 @@ function pp_app_barcode( $r ) {
 		if ( $isv ) { $v = wc_get_product( (int) $x->ID ); $vn = $v ? pp_var_label( $v ) : ''; }
 		$out[ $k ] = array( 'id' => $pid, 'vid' => $isv ? (int) $x->ID : 0, 'name' => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ), 'vname' => $vn, 'status' => get_post_status( $pid ), 'by' => ( '_sku' === $x->meta_key ? 'sku' : 'gtin' ) );
 	}
-	return array_values( $out );
+	$out = array_values( $out );
+	pp_scan_log_add( $c, count( $out ) );
+	return $out;
+}
+function pp_scan_log_add( $code, $n ) {
+	$l   = (array) get_option( 'pp_scan_log', array() );
+	$u   = wp_get_current_user();
+	$l[] = array( 't' => current_time( 'mysql' ), 'u' => $u ? $u->display_name : '', 'c' => (string) $code, 'n' => (int) $n );
+	if ( count( $l ) > 1000 ) { $l = array_slice( $l, -1000 ); }
+	update_option( 'pp_scan_log', $l, false );
+}
+/* מידע על ברקוד שלא נמצא: הום פט סנטר, Open Pet/Food Facts, ומוצרים שלנו מאותו יצרן (תחילת ברקוד זהה) */
+function pp_app_barcode_info( $r ) {
+	global $wpdb;
+	$c = preg_replace( '/\D+/', '', (string) $r['code'] );
+	if ( strlen( $c ) < 8 ) { return array( 'online' => array(), 'near' => array() ); }
+	$ck  = 'pp_bci_' . $c;
+	$res = get_transient( $ck );
+	if ( ! is_array( $res ) ) {
+		$on = array();
+		foreach ( array( 'products?sku=', 'products?type=variation&sku=' ) as $q ) {
+			$rr = wp_remote_get( 'https://homepetcenter.co.il/wp-json/wc/store/v1/' . $q . rawurlencode( $c ), array( 'timeout' => 8 ) );
+			if ( is_wp_error( $rr ) || 200 !== wp_remote_retrieve_response_code( $rr ) ) { continue; }
+			$j = json_decode( wp_remote_retrieve_body( $rr ), true );
+			if ( ! empty( $j[0] ) ) {
+				$x    = $j[0];
+				$pid  = ! empty( $x['parent'] ) ? (int) $x['parent'] : (int) $x['id'];
+				$on[] = array( 'src' => 'Home Pet Center', 'name' => html_entity_decode( wp_strip_all_tags( (string) $x['name'] ), ENT_QUOTES, 'UTF-8' ), 'img' => isset( $x['images'][0]['thumbnail'] ) ? $x['images'][0]['thumbnail'] : '', 'url' => isset( $x['permalink'] ) ? $x['permalink'] : '', 'price' => isset( $x['prices']['price'] ) ? ( (int) $x['prices']['price'] / pow( 10, (int) $x['prices']['currency_minor_unit'] ) ) : '', 'hpc' => $pid );
+				break;
+			}
+		}
+		foreach ( array( 'world.openpetfoodfacts.org', 'world.openfoodfacts.org' ) as $h ) {
+			$rr = wp_remote_get( 'https://' . $h . '/api/v2/product/' . $c . '.json?fields=product_name,brands,quantity,image_front_small_url', array( 'timeout' => 6, 'user-agent' => 'PetProducts/1.0 (petproducts.co.il)' ) );
+			if ( is_wp_error( $rr ) ) { continue; }
+			$j = json_decode( wp_remote_retrieve_body( $rr ), true );
+			if ( ! empty( $j['status'] ) && ! empty( $j['product'] ) ) {
+				$pp   = $j['product'];
+				$on[] = array( 'src' => ( false !== strpos( $h, 'pet' ) ? 'Open Pet Food Facts' : 'Open Food Facts' ), 'name' => trim( ( isset( $pp['brands'] ) ? $pp['brands'] . ' – ' : '' ) . ( isset( $pp['product_name'] ) ? $pp['product_name'] : '' ) . ( ! empty( $pp['quantity'] ) ? ' ' . $pp['quantity'] : '' ) ), 'img' => isset( $pp['image_front_small_url'] ) ? $pp['image_front_small_url'] : '', 'url' => 'https://' . $h . '/product/' . $c, 'price' => '', 'hpc' => 0 );
+				break;
+			}
+		}
+		$res = array( 'online' => $on );
+		set_transient( $ck, $res, 3 * DAY_IN_SECONDS );
+	}
+	/* המוצר שלנו שיובא מהום פט סנטר */
+	foreach ( $res['online'] as $k => $o ) {
+		$res['online'][ $k ]['ours'] = 0;
+		if ( ! empty( $o['hpc'] ) ) {
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_pp_src' AND meta_value = %s LIMIT 1", 'hpc:' . (int) $o['hpc'] ) );
+			if ( $id && 'trash' !== get_post_status( $id ) ) { $res['online'][ $k ]['ours'] = $id; $res['online'][ $k ]['ours_name'] = html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ); }
+		}
+	}
+	/* מוצרים שלנו עם תחילת ברקוד זהה (אותו יצרן / אותה סדרה) */
+	$near = array();
+	foreach ( array( 9, 8, 7 ) as $len ) {
+		if ( strlen( $c ) <= $len ) { continue; }
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT p.ID, p.post_type, p.post_parent, m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_global_unique_id' AND m.meta_value LIKE %s AND p.post_status NOT IN ('trash') AND p.post_type IN ('product','product_variation') LIMIT 40",
+			$wpdb->esc_like( substr( $c, 0, $len ) ) . '%'
+		) );
+		foreach ( $rows as $x ) {
+			$isv = ( 'product_variation' === $x->post_type );
+			$pid = $isv ? (int) $x->post_parent : (int) $x->ID;
+			if ( 'trash' === get_post_status( $pid ) ) { continue; }
+			$k = $pid . '-' . ( $isv ? (int) $x->ID : 0 );
+			if ( isset( $near[ $k ] ) ) { continue; }
+			$v = $isv ? wc_get_product( (int) $x->ID ) : null;
+			$near[ $k ] = array( 'id' => $pid, 'vid' => $isv ? (int) $x->ID : 0, 'name' => html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ), 'vname' => $v ? pp_var_label( $v ) : '', 'gtin' => $x->meta_value );
+		}
+		if ( count( $near ) >= 3 ) { break; }
+	}
+	$res['near'] = array_slice( array_values( $near ), 0, 25 );
+	return $res;
+}
+/* מילוי ברקודים בכמות (רק לשדה ריק), בלי רישום בהיסטוריה */
+function pp_app_gtin_batch( $r ) {
+	$items = (array) $r->get_param( 'items' );
+	$res   = array( 'set' => 0, 'skip' => 0, 'err' => array() );
+	foreach ( $items as $it ) {
+		$pid  = (int) $it[0];
+		$vid  = (int) $it[1];
+		$code = preg_replace( '/\D+/', '', (string) $it[2] );
+		$o    = wc_get_product( $vid ? $vid : $pid );
+		if ( ! $o || ( $vid && (int) $o->get_parent_id() !== $pid ) || strlen( $code ) < 8 ) { $res['skip']++; continue; }
+		if ( '' !== (string) $o->get_global_unique_id() ) { $res['skip']++; continue; }
+		try {
+			$o->set_global_unique_id( $code );
+			$o->save();
+			$res['set']++;
+		} catch ( Exception $e ) {
+			$res['err'][] = array( $pid, $vid, $code, $e->getMessage() );
+		}
+	}
+	return $res;
 }
 function pp_app_item( $r ) {
 	$p = wc_get_product( (int) $r['id'] );
@@ -1039,7 +1147,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .toast.bad{background:#b42318}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.on{display:flex}
-.scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}
+.scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}.scon{display:flex;gap:10px;align-items:center;background:#f4f8f6;border-radius:10px;padding:8px;margin:6px 0}.scon img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px}.scadd{color:#9a6400;font-weight:600}
 .mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
 .mbox p{margin:0 0 14px;font-size:16px}
 .mbtn{display:flex;gap:8px}
@@ -1304,11 +1412,20 @@ function scanFind(code){toast(T('מחפש ברקוד ')+code+'...');api(C.base+'
 function scanBox(html){var m=$('#modal');m.innerHTML='<div class="mbox scbox">'+html+'<div class="mbtn"><button type="button" class="btn" data-x="1">'+T('סגור')+'</button></div></div>';m.className='modal on';return m}
 function scanPick(code,l){var m=scanBox('<p><b>'+T('נמצאו כמה מוצרים עם הברקוד')+'</b> <span dir="ltr">'+esc(code)+'</span></p>'+l.map(function(x,i){return '<button type="button" class="btn full scr" data-sp="'+i+'">'+esc(x.name)+(x.vname?' – '+esc(x.vname):'')+(x.status!=='publish'?' ('+T('במחסן')+')':'')+'</button>'}).join(''));
 	m.onclick=function(e){var b=e.target.closest('[data-sp]');if(b)return scanOpen(l[+b.dataset.sp]);if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
-function scanLink(code){var R=[];var m=scanBox('<p><b>'+T('לא נמצא מוצר עם הברקוד')+'</b> <span dir="ltr">'+esc(code)+'</span></p><div class="mut" style="margin:0 0 8px">'+T('חפש את המוצר ושייך לו את הברקוד. בסריקה הבאה הוא ייפתח ישר.')+'</div><div class="srow"><input id="scq" type="search" enterkeyhint="search" placeholder="'+T('שם המוצר...')+'"><button type="button" class="btn" id="scgo">'+T('חפש')+'</button></div><div id="scl"></div>');
-	var go=function(){var q=$('#scq').value.trim();if(!q)return;$('#scl').innerHTML='<div class="mut">'+T('טוען...')+'</div>';api(C.rest+'?'+new URLSearchParams({page:1,per_page:20,s:q})).then(function(d){R=[];var h='';d.items.forEach(function(p){if(p.type==='variable'){(p.vars||[]).forEach(function(v){R.push({id:p.id,vid:v.id,name:p.name,vname:v.name});h+='<button type="button" class="btn full scr" data-lk="'+(R.length-1)+'">'+esc(p.name)+' – '+esc(v.name||'')+'</button>'})}else{R.push({id:p.id,vid:0,name:p.name,vname:''});h+='<button type="button" class="btn full scr" data-lk="'+(R.length-1)+'">'+esc(p.name)+'</button>'}});$('#scl').innerHTML=h||T('<div class="ld">לא נמצאו מוצרים</div>')}).catch(function(e){$('#scl').innerHTML='<div class="mut">'+esc(e.message)+'</div>'})};
-	$('#scgo').onclick=go;$('#scq').onkeydown=function(e){if(e.key==='Enter')go()};setTimeout(function(){$('#scq').focus()},50);
+function scanLink(code){var R=[];var lk=function(x){R.push(x);return R.length-1};
+	var m=scanBox('<p><b>'+T('לא נמצא מוצר עם הברקוד')+'</b> <span dir="ltr">'+esc(code)+'</span></p><div id="scinfo"><div class="mut">'+T('מחפש את הברקוד ברשת...')+'</div></div><div class="mut" style="margin:10px 0 6px">'+T('או חפש את המוצר אצלנו ושייך לו את הברקוד. בסריקה הבאה הוא ייפתח ישר.')+'</div><div class="srow"><input id="scq" type="search" enterkeyhint="search" placeholder="'+T('שם המוצר...')+'"><button type="button" class="btn" id="scgo">'+T('חפש')+'</button></div><div id="scl"></div>');
+	api(C.base+'barcode-info?code='+encodeURIComponent(code)).then(function(d){var h='';(d.online||[]).forEach(function(o){h+='<div class="scon">'+(o.img?'<img src="'+esc(o.img)+'" alt="">':'')+'<div><b>'+esc(o.name)+'</b><div class="mut">'+T('נמצא ב-')+esc(o.src)+(o.price!==''?' · ₪'+esc(o.price):'')+(o.url?' · <a href="'+esc(o.url)+'" target="_blank">'+T('פתח')+' ↗</a>':'')+'</div></div></div>';
+			if(o.ours)h+='<button type="button" class="btn pri full scr" data-lk="'+lk({id:o.ours,vid:0,name:o.ours_name,vname:''})+'">'+T('זה המוצר שלנו: ')+esc(o.ours_name)+' – '+T('שייך ברקוד')+'</button>';
+			else h+='<div class="mut scadd">'+T('המוצר קיים ברשת אבל עוד לא באתר שלנו – מוצר להוספה.')+'</div>'});
+		if(!(d.online||[]).length)h+='<div class="mut">'+T('הברקוד לא נמצא במאגרים ברשת.')+'</div>';
+		if((d.near||[]).length){h+='<div class="mut" style="margin-top:10px"><b>'+T('מוצרים שלנו מאותו יצרן (ברקוד דומה):')+'</b></div>';d.near.forEach(function(x){h+='<button type="button" class="btn full scr" data-lk="'+lk(x)+'">'+esc(x.name)+(x.vname?' – '+esc(x.vname):'')+'</button>'})}
+		var bx=$('#scinfo');if(bx)bx.innerHTML=h;var o1=(d.online||[])[0];if(o1&&!$('#scq').value)$('#scq').value=o1.name.replace(/[–\-].*$/,'').trim().split(' ').slice(0,3).join(' ')}).catch(function(e){var bx=$('#scinfo');if(bx)bx.innerHTML='<div class="mut">'+esc(e.message)+'</div>'});
+	var go=function(){var q=$('#scq').value.trim();if(!q)return;$('#scl').innerHTML='<div class="mut">'+T('טוען...')+'</div>';api(C.rest+'?'+new URLSearchParams({page:1,per_page:20,s:q})).then(function(d){var h='';d.items.forEach(function(p){if(p.type==='variable'){(p.vars||[]).forEach(function(v){h+='<button type="button" class="btn full scr" data-lk="'+lk({id:p.id,vid:v.id,name:p.name,vname:v.name})+'">'+esc(p.name)+' – '+esc(v.name||'')+'</button>'})}else{h+='<button type="button" class="btn full scr" data-lk="'+lk({id:p.id,vid:0,name:p.name,vname:''})+'">'+esc(p.name)+'</button>'}});$('#scl').innerHTML=h||T('<div class="ld">לא נמצאו מוצרים</div>')}).catch(function(e){$('#scl').innerHTML='<div class="mut">'+esc(e.message)+'</div>'})};
+	$('#scgo').onclick=go;$('#scq').onkeydown=function(e){if(e.key==='Enter')go()};
 	m.onclick=function(e){var b=e.target.closest('[data-lk]');if(b){scanAssign(code,R[+b.dataset.lk]);return}if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
-function scanAssign(code,x){api(C.base+'prices/item?id='+x.id).then(function(d){var old=x.vid?((d.vars||[]).filter(function(v){return v.id===x.vid})[0]||{}).gtin:d.gtin;var pr=old&&old!==code?ask(T('למוצר כבר יש ברקוד ')+old+'. '+T('להחליף?'),T('החלף')):Promise.resolve(true);return pr.then(function(ok){if(!ok)return;var body=x.vid?{op:'var_set',id:x.id,vid:x.vid,f:'gtin',v:code}:{op:'field',id:x.id,f:'gtin',v:code};return api(C.edit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(){toast(T('הברקוד שויך ✓'));scanOpen(x)})})}).catch(function(e){toast(e.message,true)})}
+function scanAssign(code,x){api(C.base+'prices/item?id='+x.id).then(function(d){
+	if(!x.vid&&d.type==='variable'&&(d.vars||[]).length){var R2=d.vars;var m=scanBox('<p><b>'+esc(d.name)+'</b></p><div class="mut">'+T('לאיזה גודל / סוג שייך הברקוד?')+'</div>'+R2.map(function(v,i){return '<button type="button" class="btn full scr" data-vv="'+i+'">'+esc(v.name||'—')+(v.gtin?' <span class="mut" dir="ltr">('+esc(v.gtin)+')</span>':'')+'</button>'}).join(''));m.onclick=function(e){var b=e.target.closest('[data-vv]');if(b){var v=R2[+b.dataset.vv];scanAssign(code,{id:x.id,vid:v.id,name:d.name,vname:v.name});return}if(e.target.closest('[data-x]')||e.target===m)m.className='modal'};return}
+	var old=x.vid?((d.vars||[]).filter(function(v){return v.id===x.vid})[0]||{}).gtin:d.gtin;var pr=old&&old!==code?ask(T('למוצר כבר יש ברקוד ')+old+'. '+T('להחליף?'),T('החלף')):Promise.resolve(true);return pr.then(function(ok){if(!ok)return;var body=x.vid?{op:'var_set',id:x.id,vid:x.vid,f:'gtin',v:code}:{op:'field',id:x.id,f:'gtin',v:code};return api(C.edit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(){toast(T('הברקוד שויך ✓'));scanOpen(x)})})}).catch(function(e){toast(e.message,true)})}
 reset();
 })();
 </script>
