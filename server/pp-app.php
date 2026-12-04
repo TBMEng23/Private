@@ -2658,7 +2658,7 @@ add_action( 'woocommerce_checkout_order_processed', function ( $oid ) {
 /* מי שנרשם דרך פייסבוק/גוגל ועוד לא אישר תקנון – בקשה קצרה בחשבון */
 add_action( 'woocommerce_account_content', function () {
 	$uid = get_current_user_id();
-	if ( ! $uid || get_user_meta( $uid, 'pp_terms_at', true ) ) { return; }
+	if ( ! $uid || get_user_meta( $uid, 'pp_terms_at', true ) || ! pp_bill_is_customer( $uid ) ) { return; }
 	echo '<form method="post" class="pp-cons-box" style="border:1px solid #cfe3d8;background:#f3faf6;border-radius:10px;padding:12px 14px;margin:0 0 16px"><strong>רק עוד אישור קטן</strong>' . pp_consent_fields( true ) . wp_nonce_field( 'pp_cons', 'pp_cons_n', true, false ) . '<button type="submit" class="button" name="pp_cons_save" value="1">אישור</button></form>';
 }, 1 );
 add_action( 'template_redirect', function () {
