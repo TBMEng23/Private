@@ -244,7 +244,7 @@ object Prefs {
 
     /** להסתיר סרטים באיכות צילום מהקולנוע (CAM / TS) */
     var hideCam: Boolean
-        get() = bool("hide_cam", true)
+        get() = bool("hide_cam", false)
         set(v) = setBool("hide_cam", v)
 
     fun profile(): Profile {
