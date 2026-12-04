@@ -1397,7 +1397,7 @@ button,input,select,textarea{font:inherit}
 .bar h1{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
 .bar h1 small{font-weight:400;font-size:13px;opacity:.85}
 .on-det .bar h1{margin:0}
-.hb{display:flex;gap:6px}
+.hb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:0}@media(max-width:430px){.hb{gap:4px}.hb .btn{padding:8px 9px;font-size:14px}}
 .srow{display:flex;gap:6px}
 .srow input{flex:1;min-width:0;border:0;border-radius:10px;padding:10px 12px;font-size:16px}
 .btn{border:0;border-radius:10px;padding:10px 14px;min-height:42px;font-size:15px;background:#e7f1ec;color:#1f6b4f;cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
