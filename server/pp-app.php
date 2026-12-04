@@ -64,6 +64,11 @@ add_action( 'rest_api_init', function () {
 		'permission_callback' => function () { return pp_can_edit_products(); },
 		'callback'            => 'pp_app_edit',
 	) );
+	register_rest_route( 'pp/v1', '/barcode', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () { return pp_can_prices(); },
+		'callback'            => 'pp_app_barcode',
+	) );
 	register_rest_route( 'pp/v1', '/activity', array(
 		'methods'             => 'GET',
 		'permission_callback' => function () { return pp_can_prices(); },
@@ -423,6 +428,7 @@ function pp_app_item_data( $p ) {
 			$av[ $ak ] = html_entity_decode( $disp, ENT_QUOTES, 'UTF-8' );
 		}
 		$row['vars'][ $k ]['sku']    = $v->get_sku();
+		$row['vars'][ $k ]['gtin']   = method_exists( $v, 'get_global_unique_id' ) ? $v->get_global_unique_id() : '';
 		$row['vars'][ $k ]['stock']  = $v->get_stock_status();
 		$row['vars'][ $k ]['qty']    = ( 'yes' === $v->get_manage_stock( 'edit' ) || true === $v->get_manage_stock( 'edit' ) ) ? $v->get_stock_quantity() : null;
 		$row['vars'][ $k ]['weight'] = $v->get_weight();
@@ -431,6 +437,32 @@ function pp_app_item_data( $p ) {
 		$row['vars'][ $k ]['img_id'] = (int) $v->get_image_id();
 	}
 	return $row;
+}
+/* חיפוש מדויק לפי ברקוד או מק"ט (סריקה באפליקציה). מתעלם מאפסים בהתחלה (EAN-13 מול UPC). */
+function pp_app_barcode( $r ) {
+	global $wpdb;
+	$c = preg_replace( '/\s+/', '', (string) $r['code'] );
+	if ( '' === $c ) { return array(); }
+	$t = ltrim( $c, '0' );
+	if ( '' === $t ) { $t = '0'; }
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT p.ID, p.post_type, p.post_parent, m.meta_key FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ('_global_unique_id','_sku') AND m.meta_value <> '' AND ( m.meta_value = %s OR TRIM(LEADING '0' FROM m.meta_value) = %s ) AND p.post_type IN ('product','product_variation') AND p.post_status <> 'trash' LIMIT 20",
+		$c,
+		$t
+	) );
+	$out = array();
+	foreach ( $rows as $x ) {
+		$isv = ( 'product_variation' === $x->post_type );
+		$pid = $isv ? (int) $x->post_parent : (int) $x->ID;
+		$k   = $pid . '-' . ( $isv ? (int) $x->ID : 0 );
+		if ( isset( $out[ $k ] ) || 'trash' === get_post_status( $pid ) ) { continue; }
+		$p = wc_get_product( $pid );
+		if ( ! $p ) { continue; }
+		$vn = '';
+		if ( $isv ) { $v = wc_get_product( (int) $x->ID ); $vn = $v ? pp_var_label( $v ) : ''; }
+		$out[ $k ] = array( 'id' => $pid, 'vid' => $isv ? (int) $x->ID : 0, 'name' => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ), 'vname' => $vn, 'status' => get_post_status( $pid ), 'by' => ( '_sku' === $x->meta_key ? 'sku' : 'gtin' ) );
+	}
+	return array_values( $out );
 }
 function pp_app_item( $r ) {
 	$p = wc_get_product( (int) $r['id'] );
@@ -743,6 +775,11 @@ function pp_app_var_set( $p, $vid, $f, $val ) {
 			$v->set_sku( wc_clean( (string) $val ) );
 			$m = 'שינה מק"ט של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val );
 			break;
+		case 'gtin':
+			if ( ! method_exists( $v, 'set_global_unique_id' ) ) { throw new Exception( 'לא נתמך' ); }
+			$v->set_global_unique_id( wc_clean( (string) $val ) );
+			$m = 'שינה ברקוד של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val );
+			break;
 		case 'weight':
 			$v->set_weight( wc_format_decimal( (string) $val ) );
 			$m = 'שינה משקל של "' . $label . '" ל-' . ( '' === (string) $val ? 'ריק' : $val . ' ק"ג' );
@@ -1002,6 +1039,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 .toast.bad{background:#b42318}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
 .modal.on{display:flex}
+.scbox{max-height:85vh;overflow:auto}.scbox .scr{margin-top:6px;text-align:start;font-size:15px}.scanhit{outline:3px solid #f0b400;border-radius:10px}
 .mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:380px}
 .mbox p{margin:0 0 14px;font-size:16px}
 .mbtn{display:flex;gap:8px}
@@ -1013,7 +1051,7 @@ table.inf td:first-child{color:#6b7a72;width:38%}
 <div class="bar" id="bar">
 	<h1><span><span data-t="ניהול מוצרים">ניהול מוצרים</span> <small id="ttl"></small></span><span class="hb"><button class="btn" id="bt-help" type="button" data-t="☰ תפריט">☰ תפריט</button><button class="btn" id="bt-f" type="button" data-t="סינון">סינון</button><button class="btn" id="bt-back" type="button" style="display:none" data-t="→ חזרה">→ חזרה</button></span></h1>
 	<div class="tabs" id="tabs"><button type="button" data-v="list" class="on" data-t="מוצרים">מוצרים</button><button type="button" data-v="brands" data-t="מותגים">מותגים</button><button type="button" data-v="cats" data-t="קטגוריות">קטגוריות</button><button type="button" data-v="hist" data-t="היסטוריה">היסטוריה</button></div>
-	<div class="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." data-tp="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button" data-t="חפש">חפש</button></div>
+	<div class="srow"><input id="s" type="search" placeholder="חיפוש לפי שם, מק״ט או ברקוד..." data-tp="חיפוש לפי שם, מק״ט או ברקוד..." enterkeyhint="search"><button class="btn" id="bt-s" type="button" data-t="חפש">חפש</button><button class="btn pri" id="bt-scan" type="button" data-t="📷 סריקה">📷 סריקה</button><input type="file" id="scanf" accept="image/*" capture="environment" hidden></div>
 	<label class="sw"><input type="checkbox" id="f-all"><span data-t="הצג גם מוצרים שבמחסן (לא מוצגים באתר)">הצג גם מוצרים שבמחסן (לא מוצגים באתר)</span></label>
 	<div class="flt" id="flt">
 		<select id="f-brand"></select>
@@ -1112,7 +1150,7 @@ function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#v
 	T('<div class="box help"><h3 style="margin-top:0">עזרה</h3>')+
 	T('<h3>מה יש באפליקציה</h3><ul><li><b>מוצרים</b> – כל המוצרים, עם חיפוש וסינון.</li><li><b>מותגים / קטגוריות</b> – כניסה לפי מותג או לפי קטגוריה.</li><li><b>היסטוריה</b> – כל שינוי שנעשה: מה, מתי ומי. לחיצה על שם מוצר פותחת אותו.</li></ul>')+
 	T('<h3>חנות ומחסן</h3><p><b>בחנות</b> = המוצר מוצג באתר ללקוחות. <b>במחסן</b> = המוצר שמור אבל לא מוצג באתר.</p><p>כברירת מחדל רואים רק מוצרים ומותגים שבחנות. כדי לראות גם את מה שבמחסן – הדלק את המתג <b>"הצג גם מוצרים שבמחסן"</b>. ליד כל מוצר שבמחסן יש כפתור <b>"החזר לחנות"</b>.</p><p>בתוך מוצר, המתג למעלה מעביר בין <b>בחנות</b> ל<b>במחסן</b>.</p>')+
-	T('<h3>מחירים</h3><p>מזינים <b>מחיר קנייה</b> ו<b>מחיר מכירה באתר</b> לכל מוצר, ובמוצר עם גדלים – לכל גודל. הרווח מחושב מיד. כל מחיר נשמר באתר ברגע שיוצאים מהשדה, ונרשם כ"הוזן ידנית" עם השם והשעה.</p>')+
+	T('<h3>סריקת ברקוד</h3><p>לוחצים <b>📷 סריקה</b> ליד החיפוש ומכוונים את המצלמה לברקוד שעל המוצר. אם יש מוצר עם הברקוד או המק״ט – הוא נפתח ישר, ואפשר להזין מחיר וכמות במלאי. אם לא נמצא – מחפשים את המוצר בשם ולוחצים עליו כדי לשייך לו את הברקוד, ומהפעם הבאה הוא ייפתח ישר בסריקה.</p>')+T('<h3>מחירים</h3><p>מזינים <b>מחיר קנייה</b> ו<b>מחיר מכירה באתר</b> לכל מוצר, ובמוצר עם גדלים – לכל גודל. הרווח מחושב מיד. כל מחיר נשמר באתר ברגע שיוצאים מהשדה, ונרשם כ"הוזן ידנית" עם השם והשעה.</p>')+
 	T('<h3>עריכת מוצר</h3><ul><li><b>תמונות</b> – "הוספת תמונה" מהטלפון או מהמצלמה, "קבע כראשית", "הסר".</li><li><b>שם, מותג, קטגוריות, מק״ט, ברקוד, משקל, מלאי</b>.</li><li><b>גדלים / סוגים</b> (משקל, מידה, צבע) – "עריכת הגודל" בכל גודל: שינוי השם (למשל 2 ק״ג), מק״ט, משקל, מלאי, תמונה, השבתה או מחיקה. למטה – "הוספת גודל / סוג". אחרי הוספה מזינים לו מחיר.</li><li><b>מאפיינים</b> – טעם, צבע, גיל וכו׳. כמה ערכים מפרידים בפסיק.</li><li><b>תיאור קצר ותיאור מלא</b>.</li><li><b>מחיקת מוצר</b> – מעבירה לפח. אפשר לשחזר מתוך המוצר. כדי רק להסתיר – מעבירים למחסן.</li></ul>')+
 	T('<h3>הערות לעדכון</h3><p>בכל מוצר יש תיבת <b>"הערות לעדכון"</b>. כותבים שם כל דבר שצריך לתקן או להוסיף – במלל חופשי, אפשר גם בערבית – ולוחצים "שליחת הערה". ההערות מגיעות אלינו, וכל ההערות הפתוחות מופיעות כאן בתפריט. כשהטיפול הסתיים מסמנים "טופל ✓".</p>')+
 	T('<h3>שמירה</h3><p>כל שינוי נשמר מיד כשיוצאים מהשדה – מופיע "נשמר ✓". אין כפתור שמירה ואין מה לאבד. אם מופיעה הודעה אדומה – השינוי לא נשמר, ונסה שוב.</p>')+
@@ -1163,7 +1201,7 @@ function renderDet(){var d=D,E=C.canEdit&&!d.trash,vs=d.type==='variable',h='';
 		d.vars.forEach(function(v){h+='<div class="vr'+(v.on?'':' off')+'"><div class="vh">'+(v.img?'<img src="'+esc(v.img)+'" alt="">':'')+'<b>'+esc(v.name||'—')+'</b>'+(v.on?'':T('<span class="tg dr">מושבת</span>'))+(v.stock==='outofstock'?T('<span class="tg no">אזל</span>'):'')+(v.qty!=null?'<span class="tg">'+T('במלאי')+': '+v.qty+'</span>':'')+'</div>'+priceBlock(v.id,v.cost,v.price,v.sale,v.man)+(E?'<div class="fg">'+fld(T('כמות במלאי'),'<input data-vid="'+v.id+'" data-vf="qty" inputmode="numeric" value="'+(v.qty!=null?v.qty:'')+'" placeholder="'+T('לא נספר')+'">')+fld(T('מלאי'),stockSel('data-vid="'+v.id+'" data-vf="stock"',v.stock))+'</div>':'');
 			if(E){h+='<details class="vmore" data-k="v'+v.id+T('"><summary>עריכת הגודל / הסוג</summary><div class="fg">');
 				va.forEach(function(a){h+=fld(T(a.name),'<input data-vid="'+v.id+'" data-vf="attr:'+esc(a.key)+'" value="'+esc(v.av[a.key]||'')+'">')});
-				h+=fld(T('מק"ט'),'<input data-vid="'+v.id+'" data-vf="sku" value="'+esc(v.sku)+'">')+fld(T('משקל (ק"ג)'),'<input data-vid="'+v.id+'" data-vf="weight" inputmode="decimal" value="'+esc(v.weight)+'">');
+				h+=fld(T('מק"ט'),'<input data-vid="'+v.id+'" data-vf="sku" value="'+esc(v.sku)+'">')+fld(T('ברקוד'),'<input data-vid="'+v.id+'" data-vf="gtin" inputmode="numeric" value="'+esc(v.gtin||'')+'">')+fld(T('משקל (ק"ג)'),'<input data-vid="'+v.id+'" data-vf="weight" inputmode="decimal" value="'+esc(v.weight)+'">');
 				if(d.imgs.length)h+=fld(T('תמונה לגודל הזה'),'<select data-vid="'+v.id+T('" data-vf="image"><option value="0">תמונת המוצר</option>')+d.imgs.map(function(im,k){return '<option value="'+im.id+'"'+(v.img_id===im.id?' selected':'')+T('>תמונה ')+(k+1)+'</option>'}).join('')+'</select>');
 				h+='</div><label class="sw"><input type="checkbox" data-vid="'+v.id+'" data-vf="on"'+(v.on?' checked':'')+T('><span>פעיל – אפשר לבחור אותו באתר</span></label><button type="button" class="btn red full" data-vdel="')+v.id+T('">מחיקת הגודל / הסוג</button></details>')}
 			h+='</div>'});
@@ -1229,7 +1267,7 @@ $('#det').addEventListener('change',function(e){var t=e.target;
 	if(t.dataset.do==='pub'){var on=t.checked;t.checked=!on;ask(on?T('להחזיר את המוצר לחנות? הוא יוצג באתר ללקוחות.'):T('להעביר את המוצר למחסן? הוא יוסר מהאתר, אבל יישאר שמור עם כל הפרטים והמחירים.'),on?T('החזר לחנות'):T('העבר למחסן')).then(function(ok){if(ok)setField('status',on?'publish':'draft',true,on?T('הוחזר לחנות ✓'):T('הועבר למחסן ✓'))});return}
 	if(t.dataset.pf){var v=t.value;if(t.dataset.pf==='brand')v=+v;setField(t.dataset.pf,v,t.dataset.pf==='brand'||t.dataset.pf==='qty');return}
 	if(t.dataset.attr){setField('attr_set',{key:t.dataset.attr,value:t.value},true);return}
-	if(t.dataset.vf){var vv=t.type==='checkbox'?t.checked:t.value;var f2=t.dataset.vf;post('var_set',{vid:+t.dataset.vid,f:f2,v:vv}).then(function(d){done(d,null,f2!=='sku'&&f2!=='weight')}).catch(fail)}});
+	if(t.dataset.vf){var vv=t.type==='checkbox'?t.checked:t.value;var f2=t.dataset.vf;post('var_set',{vid:+t.dataset.vid,f:f2,v:vv}).then(function(d){done(d,null,f2!=='sku'&&f2!=='weight'&&f2!=='gtin')}).catch(fail)}});
 $('#det').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
 	if(b.dataset.imgMain){var x=+b.dataset.imgMain;setField('images',[x].concat(D.imgs.map(function(i){return i.id}).filter(function(i){return i!==x})),true);return}
 	if(b.dataset.imgDel){ask(T('להסיר את התמונה מהמוצר?'),T('הסר'),1).then(function(ok){if(ok)setField('images',D.imgs.map(function(i){return i.id}).filter(function(i){return i!==+b.dataset.imgDel}),true)});return}
@@ -1250,6 +1288,27 @@ $('#det').addEventListener('click',function(e){var b=e.target.closest('button');
 	if(a==='cats-save'){var ids=[].map.call(document.querySelectorAll('#catp input[type=checkbox]:checked'),function(i){return +i.value});setField('cats',ids,true);return}});
 $('#det').addEventListener('toggle',function(e){if(e.target.id==='phist'&&e.target.open&&D){var box=e.target.querySelector('.hl');api(C.base+'activity?id='+D.id).then(function(l){box.innerHTML=l.length?l.map(function(x){return '<div class="hr"><div class="hm">'+esc(fmtT(x.t))+(x.u?' · '+esc(x.u):'')+'</div><div>'+esc(x.x)+'</div></div>'}).join(''):T('<div class="mut">אין עדיין שינויים במוצר הזה</div>')}).catch(function(er){box.innerHTML='<div class="mut">'+esc(er.message)+'</div>'})}},true);
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+/* ---- סריקת ברקוד ---- */
+Object.assign(AR,{"📷 סריקה":"📷 مسح","מזהה ברקוד...":"جارٍ قراءة الباركود...","לא זוהה ברקוד בתמונה. נסה שוב – קרוב, ישר ובאור טוב":"لم تتم قراءة الباركود. حاول مرة أخرى – قريبًا وبإضاءة جيدة","מחפש ברקוד ":"جارٍ البحث عن الباركود ","נמצא: ":"وُجد: ","נמצאו כמה מוצרים עם הברקוד":"وُجدت عدة منتجات بهذا الباركود","לא נמצא מוצר עם הברקוד":"لم يُعثر على منتج بهذا الباركود","חפש את המוצר ושייך לו את הברקוד. בסריקה הבאה הוא ייפתח ישר.":"ابحث عن المنتج واربط به الباركود. في المسح القادم سيفتح مباشرة.","שם המוצר...":"اسم المنتج...","סגור":"إغلاق","הברקוד שויך ✓":"تم ربط الباركود ✓","למוצר כבר יש ברקוד ":"للمنتج باركود ","להחליף?":"استبدال؟","החלף":"استبدل"});
+function scanStart(){flush();if(window.PPApp&&PPApp.scan){try{PPApp.scan();return}catch(e){}}var f=$('#scanf');f.value='';f.click()}
+window.ppScanned=function(code){code=String(code||'').replace(/\s+/g,'');if(code)scanFind(code)};
+window.ppScanFail=function(m){if(m)toast(m,true)};
+$('#bt-scan').onclick=scanStart;
+var NOREAD='לא זוהה ברקוד בתמונה. נסה שוב – קרוב, ישר ובאור טוב';
+$('#scanf').onchange=function(){var f=this.files&&this.files[0];if(!f)return;toast(T('מזהה ברקוד...'));decodeImg(f).then(function(c){if(c)scanFind(c);else toast(T(NOREAD),true)}).catch(function(){toast(T(NOREAD),true)})};
+function loadZX(){if(window.ZXing)return Promise.resolve();return new Promise(function(ok,ko){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+function decodeImg(f){var bd=('BarcodeDetector' in window)?createImageBitmap(f).then(function(b){return new BarcodeDetector().detect(b)}).then(function(r){return r&&r[0]?r[0].rawValue:null}).catch(function(){return null}):Promise.resolve(null);
+	return bd.then(function(c){if(c)return c;return loadZX().then(function(){return new Promise(function(ok){var img=new Image();img.onload=function(){var cv=document.createElement('canvas'),k=Math.min(1,1600/Math.max(img.width,img.height));cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);var im2=new Image();im2.onload=function(){try{new ZXing.BrowserMultiFormatReader().decodeFromImageElement(im2).then(function(x){ok(x.getText())}).catch(function(){ok(null)})}catch(e){ok(null)}};im2.src=cv.toDataURL('image/jpeg',.9)};img.onerror=function(){ok(null)};img.src=URL.createObjectURL(f)})})})}
+function scanOpen(x){$('#modal').className='modal';openId(x.id);if(x.vid){var t=0;(function w(){var g=document.querySelector('#det .prg[data-id="'+x.vid+'"]');if(g){g.scrollIntoView({block:'center'});g.classList.add('scanhit');return}if(++t<30)setTimeout(w,150)})();toast(T('נמצא: ')+x.vname)}}
+function scanFind(code){toast(T('מחפש ברקוד ')+code+'...');api(C.base+'barcode?code='+encodeURIComponent(code)).then(function(l){if(l.length===1)return scanOpen(l[0]);if(l.length>1)return scanPick(code,l);scanLink(code)}).catch(function(e){toast(e.message,true)})}
+function scanBox(html){var m=$('#modal');m.innerHTML='<div class="mbox scbox">'+html+'<div class="mbtn"><button type="button" class="btn" data-x="1">'+T('סגור')+'</button></div></div>';m.className='modal on';return m}
+function scanPick(code,l){var m=scanBox('<p><b>'+T('נמצאו כמה מוצרים עם הברקוד')+'</b> <span dir="ltr">'+esc(code)+'</span></p>'+l.map(function(x,i){return '<button type="button" class="btn full scr" data-sp="'+i+'">'+esc(x.name)+(x.vname?' – '+esc(x.vname):'')+(x.status!=='publish'?' ('+T('במחסן')+')':'')+'</button>'}).join(''));
+	m.onclick=function(e){var b=e.target.closest('[data-sp]');if(b)return scanOpen(l[+b.dataset.sp]);if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
+function scanLink(code){var R=[];var m=scanBox('<p><b>'+T('לא נמצא מוצר עם הברקוד')+'</b> <span dir="ltr">'+esc(code)+'</span></p><div class="mut" style="margin:0 0 8px">'+T('חפש את המוצר ושייך לו את הברקוד. בסריקה הבאה הוא ייפתח ישר.')+'</div><div class="srow"><input id="scq" type="search" enterkeyhint="search" placeholder="'+T('שם המוצר...')+'"><button type="button" class="btn" id="scgo">'+T('חפש')+'</button></div><div id="scl"></div>');
+	var go=function(){var q=$('#scq').value.trim();if(!q)return;$('#scl').innerHTML='<div class="mut">'+T('טוען...')+'</div>';api(C.rest+'?'+new URLSearchParams({page:1,per_page:20,s:q})).then(function(d){R=[];var h='';d.items.forEach(function(p){if(p.type==='variable'){(p.vars||[]).forEach(function(v){R.push({id:p.id,vid:v.id,name:p.name,vname:v.name});h+='<button type="button" class="btn full scr" data-lk="'+(R.length-1)+'">'+esc(p.name)+' – '+esc(v.name||'')+'</button>'})}else{R.push({id:p.id,vid:0,name:p.name,vname:''});h+='<button type="button" class="btn full scr" data-lk="'+(R.length-1)+'">'+esc(p.name)+'</button>'}});$('#scl').innerHTML=h||T('<div class="ld">לא נמצאו מוצרים</div>')}).catch(function(e){$('#scl').innerHTML='<div class="mut">'+esc(e.message)+'</div>'})};
+	$('#scgo').onclick=go;$('#scq').onkeydown=function(e){if(e.key==='Enter')go()};setTimeout(function(){$('#scq').focus()},50);
+	m.onclick=function(e){var b=e.target.closest('[data-lk]');if(b){scanAssign(code,R[+b.dataset.lk]);return}if(e.target.closest('[data-x]')||e.target===m)m.className='modal'}}
+function scanAssign(code,x){api(C.base+'prices/item?id='+x.id).then(function(d){var old=x.vid?((d.vars||[]).filter(function(v){return v.id===x.vid})[0]||{}).gtin:d.gtin;var pr=old&&old!==code?ask(T('למוצר כבר יש ברקוד ')+old+'. '+T('להחליף?'),T('החלף')):Promise.resolve(true);return pr.then(function(ok){if(!ok)return;var body=x.vid?{op:'var_set',id:x.id,vid:x.vid,f:'gtin',v:code}:{op:'field',id:x.id,f:'gtin',v:code};return api(C.edit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(){toast(T('הברקוד שויך ✓'));scanOpen(x)})})}).catch(function(e){toast(e.message,true)})}
 reset();
 })();
 </script>
