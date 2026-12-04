@@ -533,7 +533,7 @@ function pp_scan_queue_get() {
 		) );
 		if ( $row ) {
 			$e['pid'] = 'product_variation' === $row->post_type ? (int) $row->post_parent : (int) $row->ID;
-			if ( 'added' !== $e['st'] ) { $e['st'] = 'linked'; }
+			$e['st'] = get_post_meta( $e['pid'], '_pp_scan', true ) ? 'added' : 'linked';
 		} elseif ( $e['pid'] && ! get_post( $e['pid'] ) ) {
 			$e['pid'] = 0;
 			$e['st']  = 'new';
