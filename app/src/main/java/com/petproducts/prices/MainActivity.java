@@ -12,6 +12,10 @@ import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import org.json.JSONObject;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -93,6 +97,25 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void checkUpdate() {
                 runOnUiThread(() -> Updater.check(MainActivity.this, web, true));
+            }
+
+            // סריקת ברקוד (סורק של Google Play Services, בלי הרשאת מצלמה לאפליקציה)
+            @JavascriptInterface
+            public void scan() {
+                runOnUiThread(() -> {
+                    GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A,
+                                    Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF)
+                            .enableAutoZoom()
+                            .build();
+                    GmsBarcodeScanning.getClient(MainActivity.this, o).startScan()
+                            .addOnSuccessListener(b -> {
+                                String v = b.getRawValue() == null ? "" : b.getRawValue();
+                                web.evaluateJavascript("window.ppScanned&&ppScanned(" + JSONObject.quote(v) + ")", null);
+                            })
+                            .addOnFailureListener(e -> web.evaluateJavascript(
+                                    "window.ppScanFail&&ppScanFail(" + JSONObject.quote("לא ניתן לפתוח את הסורק: " + e.getMessage()) + ")", null));
+                });
             }
         }, "PPApp");
 
