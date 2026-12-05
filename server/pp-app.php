@@ -1550,7 +1550,7 @@ button,input,select,textarea{font:inherit}
 .tile img,.tile .ni{display:block;width:100%;height:64px;object-fit:contain;margin-bottom:6px;background:#f6f8f7;border-radius:8px}
 .tile b{display:block}
 .tile small{color:#6b7a72}
-.tile.dim{opacity:.6}
+.tile.dim{opacity:.6}.tile{position:relative}.tdel{position:absolute;top:4px;left:4px;width:28px;height:28px;border:0;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);font-size:14px;line-height:28px;padding:0;cursor:pointer}
 .crumb{display:flex;gap:8px;margin-bottom:10px}
 .crumb .btn{flex:1}
 .box{background:#fff;border-radius:12px;padding:12px;margin-top:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
@@ -1737,7 +1737,8 @@ $('#list').onclick=function(e){var q=e.target.closest('[data-qpub]');if(q){e.sto
 function setView(v){view=v;[].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});document.body.classList.toggle('on-vw',v!=='list');document.body.classList.toggle('vw-nosrch',v==='hist'||v==='help'||v==='scans'||v==='bill'||v==='bills'||v==='sup');$('#s').value='';$('#s').placeholder=v==='brands'?T('חיפוש מותג...'):(v==='cats'?T('חיפוש קטגוריה...'):T('חיפוש לפי שם, מק״ט או ברקוד...'));
 	if(v==='brands')showBrands();else if(v==='cats')showCats(0);else if(v==='hist')loadHist();else if(v==='scans')loadScans();else if(v==='bill')showBill();else if(v==='bills')loadBills();else if(v==='sup')loadSup();else if(v==='help')showHelp();window.scrollTo(0,0)}
 function tile(attr,t,name){var c=allOn()?t[5]+T(' מוצרים')+(t[5]!==t[3]?' · '+t[3]+T(' בחנות'):''):t[3]+T(' מוצרים');return '<div class="tile'+(t[3]?'':' dim')+'" '+attr+'>'+(t[4]?'<img loading="lazy" src="'+esc(t[4])+'" alt="">':'<div class="ni"></div>')+'<b>'+esc(name)+'</b><small>'+c+'</small></div>'}
-function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&!smatch(b[1],q)))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1])});
+function brandDel(id){var b=C.bl.filter(function(x){return x[0]===id})[0];if(!b)return;var n=allOn()?b[5]:b[3];var m=$('#modal');m.innerHTML='<div class="mbox"><h3>'+T('מחיקת המותג')+' '+esc(b[1])+'</h3><p class="mut">'+T('למותג יש')+' '+(b[5]||0)+' '+T('מוצרים')+' ('+(b[3]||0)+' '+T('בחנות')+'). '+T('מה לעשות?')+'</p><button type="button" class="btn full" data-bdm="keep">'+T('למחוק רק את המותג – המוצרים נשארים, בלי מותג')+'</button><button type="button" class="btn red full" data-bdm="trash" style="margin-top:8px">'+T('למחוק את המותג וכל המוצרים שלו (לפח – אפשר לשחזר מוצרים)')+'</button><button type="button" class="btn full" data-bdm="" style="margin-top:8px">'+T('ביטול')+'</button></div>';m.className='modal on';m.onclick=function(e){var x=e.target.closest('[data-bdm]');if(!x&&e.target!==m)return;m.className='modal';if(!x||!x.dataset.bdm)return;var mode=x.dataset.bdm;var msg=mode==='trash'?T('בטוח? המותג יימחק ו-')+(b[5]||0)+T(' המוצרים שלו יעברו לפח ויוסרו מהאתר.'):T('בטוח? המותג יימחק, והמוצרים שלו יישארו באתר בלי מותג.');ask(msg,T('מחק'),1).then(function(ok){if(!ok)return;toast(T('מוחק...'));api(C.base+'brand-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,mode:mode})}).then(function(r){C.bl=C.bl.filter(function(x){return x[0]!==id});toast(T('המותג נמחק')+(mode==='trash'?' · '+r.trashed+T(' מוצרים עברו לפח'):' · '+r.unlinked+T(' מוצרים נשארו בלי מותג')));showBrands()}).catch(function(e){toast(e.message,1)})})}}
+function showBrands(){var q=$('#s').value.trim().toLowerCase();var h='',k=0;C.bl.slice().sort(byName).forEach(function(b){if(!cnt(b)||(q&&!smatch(b[1],q)))return;k++;h+=tile('data-b="'+b[0]+'"',b,b[1]).replace(/<\/div>$/,(C.canEdit?'<button type="button" class="tdel" data-bdel="'+b[0]+'" aria-label="'+T('מחיקת מותג')+'">🗑</button>':'')+'</div>')});
 	$('#vw').innerHTML='<div class="cnt">'+k+T(' מותגים')+(allOn()?'':T(' עם מוצרים בחנות · להצגת כל המותגים הדלק את המתג למעלה'))+'</div><div class="grid">'+(h||T('<div class="ld">לא נמצא</div>'))+'</div>'}
 function showCats(par){catPar=par;var q=$('#s').value.trim().toLowerCase();var h='',top='';
 	var list=(q?C.cl.filter(function(c){return smatch(c[1]+' '+T(c[1]),q)}):(kids[par]||[]).slice()).filter(function(c){return cnt(c)>0}).sort(byName);
@@ -1758,6 +1759,7 @@ function showHelp(){var app=window.PPApp&&PPApp.version?PPApp.version():'';$('#v
 $('#tabs').onclick=function(e){var b=e.target.closest('button');if(!b)return;var v=b.dataset.v;if(v==='list'){$('#f-brand').value='';$('#f-cat').value='';if(view!=='list')setView('list');reset()}else{if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#'+v);setView(v)}};
 $('#bt-help').onclick=function(){if(view==='list')history.pushState({v:1},'',location.pathname+location.search+'#help');setView('help')};
 $('#vw').onclick=function(e){var lg=e.target.closest('[data-lang]');if(lg){try{localStorage.setItem('pp_lang',lg.dataset.lang)}catch(er){}flush();location.reload();return}var nb=e.target.closest('[data-nid]');if(nb){noteDone(nb);return}if(e.target.closest('#bt-out')){ask(T('להתנתק? אחרי ההתנתקות יופיע מסך כניסה, ושם אפשר להיכנס עם משתמש אחר.'),T('התנתק')).then(function(ok){if(ok){flush();setTimeout(function(){location.href=C.logout},300)}});return}if(e.target.closest('#bt-upd')){try{PPApp.checkUpdate();toast(T('בודק עדכונים...'))}catch(er){toast(T('לא ניתן לבדוק עדכונים'),true)}return}var o=e.target.closest('[data-open]');if(o){e.preventDefault();openId(+o.dataset.open);return}
+	var bd=e.target.closest('[data-bdel]');if(bd){e.stopPropagation();brandDel(+bd.dataset.bdel);return}
 	var t=e.target.closest('[data-b],[data-c],[data-ck],[data-up]');if(!t)return;
 	if(t.dataset.up!=null){showCats(+t.dataset.up);window.scrollTo(0,0);return}
 	if(t.dataset.ck){$('#s').value='';showCats(+t.dataset.ck);window.scrollTo(0,0);return}
@@ -2797,3 +2799,32 @@ add_action( 'woocommerce_email_after_order_table', function ( $o, $sent_to_admin
 		if ( $pts > 0 ) { echo '<div style="padding:12px;background:#e7f4ec;border-radius:8px;margin:10px 0">⭐ <strong>מועדון הנקודות:</strong> נצברו לכם ' . (int) $pts . ' נקודות על ההזמנה. יתרת הנקודות שלכם: <strong>' . (int) $bal . '</strong>.</div>'; }
 	}
 }, 25, 2 );
+
+/* ---------- מחיקת מותג שלם (מהאפליקציה) ---------- */
+function pp_brand_delete( WP_REST_Request $r ) {
+	$id   = (int) $r['id'];
+	$mode = 'trash' === $r['mode'] ? 'trash' : 'keep';
+	$t    = get_term( $id, 'product_brand' );
+	if ( ! $t || is_wp_error( $t ) ) { return new WP_Error( 'pp_bad', 'המותג לא נמצא', array( 'status' => 404 ) ); }
+	$ids = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'pending', 'private' ), 'posts_per_page' => -1, 'fields' => 'ids', 'tax_query' => array( array( 'taxonomy' => 'product_brand', 'field' => 'term_id', 'terms' => $id ) ) ) );
+	$tr = 0; $un = 0;
+	foreach ( $ids as $pid ) {
+		if ( 'trash' === $mode ) {
+			if ( wp_trash_post( $pid ) ) { $tr++; pp_act( $pid, get_the_title( $pid ), 'עבר לפח (מחיקת המותג ' . $t->name . ')' ); }
+		} else {
+			wp_remove_object_terms( $pid, $id, 'product_brand' ); $un++;
+		}
+	}
+	// להסיר את המותג מרשימות המותגים של הספקים
+	$sup = get_option( 'pp_suppliers', array() );
+	if ( is_array( $sup ) ) { foreach ( $sup as $k => $v ) { if ( ! empty( $v['brands'] ) ) { $sup[ $k ]['brands'] = array_values( array_diff( array_map( 'intval', (array) $v['brands'] ), array( $id ) ) ); } } update_option( 'pp_suppliers', $sup, false ); }
+	$d = wp_delete_term( $id, 'product_brand' );
+	if ( is_wp_error( $d ) || ! $d ) { return new WP_Error( 'pp_bad', 'מחיקת המותג נכשלה', array( 'status' => 500 ) ); }
+	pp_act( 0, $t->name, 'המותג נמחק' . ( 'trash' === $mode ? ' – ' . $tr . ' מוצרים עברו לפח' : ' – ' . $un . ' מוצרים נשארו בלי מותג' ) );
+	if ( function_exists( 'pp_search_flush' ) ) { pp_search_flush(); }
+	delete_transient( 'pp_deal_ids' );
+	return array( 'ok' => 1, 'trashed' => $tr, 'unlinked' => $un );
+}
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'pp/v1', '/brand-delete', array( 'methods' => 'POST', 'permission_callback' => function () { return pp_can_edit_products(); }, 'callback' => 'pp_brand_delete' ) );
+} );
