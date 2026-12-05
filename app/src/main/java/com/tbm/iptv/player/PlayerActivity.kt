@@ -65,7 +65,6 @@ class PlayerUi {
     var isLive by mutableStateOf(false)
     var hasNext by mutableStateOf(false)
     var hasPrev by mutableStateOf(false)
-    var hasPrev by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     /** בטעינה (באפר) – מציגים סימן טעינה */
@@ -312,7 +311,6 @@ class PlayerActivity : FragmentActivity() {
         ui.title = item.title
         ui.isLive = item.kind == Kind.LIVE && !item.isCatchup
         ui.hasNext = !com.tbm.iptv.data.LocalMedia.isRecording(item) && item.kind != Kind.MOVIE && !item.isCatchup && i < q.size - 1
-        ui.hasPrev = !com.tbm.iptv.data.LocalMedia.isRecording(item) && item.kind != Kind.MOVIE && item.kind != Kind.LIVE && !item.isCatchup && i > 0
         ui.hasPrev = !com.tbm.iptv.data.LocalMedia.isRecording(item) && item.kind != Kind.MOVIE && !item.isCatchup && i > 0
         PlayerHolder.miniTitle = item.title
     }
