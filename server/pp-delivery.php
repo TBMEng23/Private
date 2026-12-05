@@ -1,6 +1,6 @@
 
-/* ---------- זמן אספקה: "המשלוח מגיע עד 3 ימים" (תמיר 04.12) ---------- */
-function pp_delivery_txt() { return 'המשלוח מגיע עד 3 ימים מההזמנה'; }
+/* ---------- זמן אספקה: "זמן אספקה מהיר של 1-3 ימי עסקים" (תמיר 05.12) ---------- */
+function pp_delivery_txt() { return 'זמן אספקה מהיר של 1-3 ימי עסקים'; }
 function pp_delivery_box() { return '<div class="pp-delivery" style="margin:12px 0;padding:10px 14px;border-radius:10px;background:#eef7f1;border:1px solid #cfe6d8;color:#1e5b3a;font-weight:600;font-size:15px">🚚 ' . esc_html( pp_delivery_txt() ) . '</div>'; }
 add_action( 'woocommerce_single_product_summary', function () { echo pp_delivery_box(); }, 31 );
 add_action( 'woocommerce_before_cart', function () { echo pp_delivery_box(); } );
