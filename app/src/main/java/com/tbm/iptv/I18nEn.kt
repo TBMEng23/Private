@@ -331,6 +331,7 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "צפה עד הסוף" to "Watch credits",
         "הפרק הקודם" to "Previous episode",
         "מצב תאימות שמע: כבוי" to "Audio compatibility mode: off",
         "מצב תאימות שמע: פעיל" to "Audio compatibility mode: on",

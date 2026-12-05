@@ -621,12 +621,25 @@ private fun NetflixExtras(a: PlayerActivity, modifier: Modifier) {
         }
         val left = dur - pos
         val outroAt = info?.outro?.takeIf { it in 60_000 until dur }
-        if (ui.hasNext && dur > 120_000 && (left in 1..30_000 || (outroAt != null && pos >= outroAt && left > 0))) {
-            com.tbm.iptv.ui.TvButton(
-                onClick = { a.next() },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White),
-            ) { Text(if (left > 30_000) L("▶ הפרק הבא") else L("הפרק הבא בעוד {0}", left / 1000), color = Color.Black, fontWeight = FontWeight.Bold) }
-        }
+        val showNext = ui.hasNext && dur > 120_000 && (left in 1..30_000 || (outroAt != null && pos >= outroAt && left > 0))
+        // כמו נטפליקס: כשמגיעים לסוף/לכתוביות הסיום – ספירה של 10 שניות ומעבר אוטומטי לפרק הבא (אפשר לבטל)
+        var shownAt by androidx.compose.runtime.remember(Repo.queueIndex) { androidx.compose.runtime.mutableStateOf(0L) }
+        var cancelled by androidx.compose.runtime.remember(Repo.queueIndex) { androidx.compose.runtime.mutableStateOf(false) }
+        var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
+        if (showNext && !cancelled) {
+            if (shownAt == 0L) shownAt = System.currentTimeMillis()
+            LaunchedEffect(shownAt) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(250) } }
+            val sec = (10 - (now - shownAt) / 1000).coerceAtLeast(0)
+            val auto = Prefs.autoNext
+            if (auto && sec == 0L && shownAt > 0L) LaunchedEffect(shownAt) { a.autoAdvance() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.tbm.iptv.ui.TvOutlinedButton(onClick = { cancelled = true }, colors = bg) { Text(L("צפה עד הסוף"), color = Color.White) }
+                com.tbm.iptv.ui.TvButton(
+                    onClick = { a.next() },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White),
+                ) { Text(if (auto) L("הפרק הבא בעוד {0}", sec) else L("▶ הפרק הבא"), color = Color.Black, fontWeight = FontWeight.Bold) }
+            }
+        } else if (!showNext) shownAt = 0L
     }
 }
 

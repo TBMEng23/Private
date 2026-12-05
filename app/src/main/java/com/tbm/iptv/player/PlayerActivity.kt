@@ -380,6 +380,14 @@ class PlayerActivity : FragmentActivity() {
 
     fun next() = playIndex(Repo.queueIndex + 1)
     fun prev() = playIndex(Repo.queueIndex - 1)
+
+    /** מעבר אוטומטי לפרק הבא (מהספירה של 10 שניות) – אחרי 3 פרקים ברצף שואלים "עדיין צופים?" */
+    fun autoAdvance() {
+        current?.let { if (player.duration > 0) Prefs.saveResume(it, player.duration, player.duration) }
+        autoCount++
+        if (autoCount >= 3) { player.pause(); ui.stillWatching = true; return }
+        next()
+    }
     fun lastChannel() { if (lastIndex >= 0) playIndex(lastIndex) }
 
     private fun onEnded() {
