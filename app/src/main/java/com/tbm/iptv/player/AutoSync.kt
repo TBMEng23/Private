@@ -135,6 +135,22 @@ object AutoSync {
     private val tsRx = Regex("""(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})""")
 
     /** זמני הכתוביות (התחלה, סוף) במילישניות – SRT/VTT */
+    /**
+     * יישור כתובית לפי כתובית אחרת שכבר מסונכרנת (למשל אנגלית שמתאימה לגרסה): מתי מדברים ומתי שקט –
+     * בלי לשמוע את הקול בכלל. מחזיר הזזה וקצב להחלה על [target].
+     */
+    fun alignTo(reference: List<Pair<Long, Long>>, target: List<Pair<Long, Long>>): Result? {
+        if (reference.size < 20 || target.size < 20) return null
+        val end = reference.last().second + 5_000
+        val n = (end / AudioTap.BIN_MS).toInt().coerceAtMost(200_000)
+        val db = FloatArray(n) { -60f }
+        for ((a, b) in reference) {
+            val i0 = (a / AudioTap.BIN_MS).toInt().coerceIn(0, n); val i1 = (b / AudioTap.BIN_MS).toInt().coerceIn(0, n)
+            for (i in i0 until i1) db[i] = -10f
+        }
+        return solve(0, db, target, maxOff = 90_000)
+    }
+
     fun cues(text: String): List<Pair<Long, Long>> = tsRx.findAll(text).map { m ->
         val g = m.groupValues.drop(1).map { it.toLong() }
         ((g[0] * 3600 + g[1] * 60 + g[2]) * 1000 + g[3]) to ((g[4] * 3600 + g[5] * 60 + g[6]) * 1000 + g[7])
@@ -144,9 +160,9 @@ object AutoSync {
      * baseMs – זמן המדיה של הדגימה הראשונה; db – אנרגיה לכל 100ms; cues – זמני הכתוביות *כפי שהם עכשיו* (כולל הזזה קיימת).
      * מחזיר הזזה (ms) וקצב שיש להחיל על הזמנים הנוכחיים, או null אם אין מספיק ביטחון.
      */
-    fun solve(baseMs: Long, db: FloatArray, cues: List<Pair<Long, Long>>): Result? {
+    fun solve(baseMs: Long, db: FloatArray, cues: List<Pair<Long, Long>>, maxOff: Long = 30_000): Result? {
         val n = db.size
-        if (n < 300 || cues.size < 5) return null
+        if (n < 100 || cues.size < 3) return null
         // זיהוי דיבור: מעל רצפת הרעש (אחוזון 20) ב-8dB, עם החלקה קלה
         val sorted = db.sorted()
         val floor = sorted[(n * 0.2).toInt()]
@@ -179,8 +195,8 @@ object AutoSync {
             // בקצב אחר – ההזזה הטבעית סביב אמצע החלון
             val center = (mid - mid * sc).toLong()
             // טווח: סביב "מיושר כאן" וגם סביב "מיושר מההתחלה" (הזזה 0)
-            var off = minOf(center, 0L) - 30_000
-            while (off <= maxOf(center, 0L) + 30_000) {
+            var off = minOf(center, 0L) - maxOff
+            while (off <= maxOf(center, 0L) + maxOff) {
                 val s = score(sc, off)
                 if (sc == 1.0) all += s
                 if (s > bestScore) { bestScore = s; best = Result(off, sc, 0.0) }
@@ -192,9 +208,9 @@ object AutoSync {
         val mean = all.average(); val sd = kotlin.math.sqrt(all.map { (it - mean) * (it - mean) }.average()).coerceAtLeast(1.0)
         val z = (bestScore - mean) / sd
         if (b.scale != 1.0) {
-            val plain = (-30_000L..30_000L step bin.toLong()).maxOf { score(1.0, it) }
+            val plain = (-maxOff..maxOff step bin.toLong()).maxOf { score(1.0, it) }
             if (bestScore - plain < maxOf(15L, (abs(bestScore) * 0.08).toLong())) {
-                val o = (-30_000L..30_000L step bin.toLong()).maxBy { score(1.0, it) }
+                val o = (-maxOff..maxOff step bin.toLong()).maxBy { score(1.0, it) }
                 return if (z >= 3.5) Result(o, 1.0, z) else null
             }
         }

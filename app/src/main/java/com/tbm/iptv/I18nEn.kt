@@ -331,6 +331,7 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "🎯 הכתוביות סונכרנו לפי הכתובית האנגלית ({0} שנ')" to "🎯 Subtitles synced to the English subtitle ({0} s)",
         "צפה עד הסוף" to "Watch credits",
         "הפרק הקודם" to "Previous episode",
         "מצב תאימות שמע: כבוי" to "Audio compatibility mode: off",

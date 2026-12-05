@@ -1085,7 +1085,7 @@ class PlayerActivity : FragmentActivity() {
                 reloadWithSubtitle()
                 toast(L("נטענה כתובית: {0}", label))
                 // סנכרון אוטומטי ברקע לכל כתובית חיצונית שנטענת
-                if (Prefs.bool("sub_autosync", true)) lifecycleScope.launch { delay(4000); startAutoSync(false) }
+                if (Prefs.bool("sub_autosync", true)) lifecycleScope.launch { delay(1500); smartSync(sf) }
                 return@launch
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -1102,7 +1102,7 @@ class PlayerActivity : FragmentActivity() {
                 voice?.setLanguage(mf.lang)
                 reloadWithSubtitle()
                 toast(L("נטענה כתובית: {0}", label))
-                if (Prefs.bool("sub_autosync", true)) lifecycleScope.launch { delay(4000); startAutoSync(false) }
+                if (Prefs.bool("sub_autosync", true)) lifecycleScope.launch { delay(1500); smartSync(mf) }
                 return@launch
             }
             toast(L("הורדת הכתובית נכשלה: {0}", lastErr?.message ?: ""))
@@ -1120,6 +1120,42 @@ class PlayerActivity : FragmentActivity() {
     private var syncJob: kotlinx.coroutines.Job? = null
 
     /** מקשיבים ~דקה וחצי לפס הקול ומיישרים את הכתוביות. manual = נלחץ ע"י המשתמש (מציג הודעות גם בכישלון) */
+    /**
+     * סנכרון אוטומטי חכם: כתובית לא באנגלית (למשל עברית) – קודם מיישרים לפי כתובית אנגלית שמתאימה לגרסה
+     * (בלי לשמוע את הקול – עובד גם כשהקול עובר ישר לרסיבר). אם אין – לפי השמע.
+     */
+    private suspend fun smartSync(sf: com.tbm.iptv.subs.SubtitleFile) {
+        if (subFile !== sf || ui.isLive) return
+        if (!sf.lang.startsWith("en")) {
+            val item = current ?: return
+            val ok = runCatching {
+                val q = subQuery ?: SubtitleManager.buildQuery(item).also { subQuery = it }
+                val ens = ui.subResults.filter { it.lang.startsWith("en") }.take(2)
+                val dur = player.duration
+                for (r in ens) {
+                    val en = runCatching { SubtitleManager.download(r, q) }.getOrNull() ?: continue
+                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val ref = AutoSync.cues(en.text)
+                        // כתובית אנגלית של גרסה אחרת (אורך שונה מהסרט) – לא מתאימה כעוגן
+                        if (dur > 20 * 60_000L && ref.isNotEmpty() && (ref.last().second > dur + 120_000 || ref.last().second < dur * 0.55)) null
+                        else AutoSync.alignTo(ref, AutoSync.cues(SubtitleManager.shiftedText(sf, ui.subOffset, subScale)))
+                    } ?: continue
+                    if (subFile !== sf) return
+                    if (abs(res.offsetMs) >= 250 || res.scale != 1.0) {
+                        subScale *= res.scale
+                        ui.subOffset = (ui.subOffset * res.scale).toLong() + res.offsetMs
+                        reloadWithSubtitle()
+                        toast(L("🎯 הכתוביות סונכרנו לפי הכתובית האנגלית ({0} שנ')", "%+.1f".format(ui.subOffset / 1000.0)))
+                    }
+                    return@runCatching true
+                }
+                false
+            }.getOrDefault(false)
+            if (ok) return
+        }
+        startAutoSync(false)
+    }
+
     fun startAutoSync(manual: Boolean) {
         val sf = subFile ?: run { if (manual) toast(L("לא נטענה כתובית")); return }
         if (ui.isLive) return
@@ -1140,7 +1176,8 @@ class PlayerActivity : FragmentActivity() {
         player.seekTo(pos)        // זרם חדש מנקודה ידועה – כך יודעים בדיוק איזה רגע בסרט כל דגימה
         ui.syncStatus = L("🎧 מקשיב לפס הקול לסנכרון הכתוביות…")
         syncJob = lifecycleScope.launch {
-            val target = 90_000L
+            // 15 שניות מספיקות (עם בדיקת ביטחון); פחות זמן "האזנה"
+            val target = 15_000L
             var waited = 0
             while (AudioTap.collectedMs < target) {
                 delay(1000); waited++
@@ -1154,10 +1191,10 @@ class PlayerActivity : FragmentActivity() {
                     return@launch
                 }
                 if (AudioTap.aborted) {
-                    if (AudioTap.collectedMs >= 45_000) break
+                    if (AudioTap.collectedMs >= 10_000) break
                     ui.syncStatus = null; if (manual) toast(L("הסנכרון הופסק בגלל קפיצה בסרט – נסה שוב")); return@launch
                 }
-                if (waited > 240) break
+                if (waited > 40) break
             }
             AudioTap.stop()
             val (base, db) = AudioTap.snapshot()
