@@ -1550,7 +1550,7 @@ button,input,select,textarea{font:inherit}
 .tile img,.tile .ni{display:block;width:100%;height:64px;object-fit:contain;margin-bottom:6px;background:#f6f8f7;border-radius:8px}
 .tile b{display:block}
 .tile small{color:#6b7a72}
-.tile.dim{opacity:.6}.tile{position:relative}.tdel{position:absolute;top:4px;left:4px;width:28px;height:28px;border:0;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);font-size:14px;line-height:28px;padding:0;cursor:pointer}
+.tile.dim{opacity:.6}.tile{position:relative}.mbox .btn.full{white-space:normal;line-height:1.35;height:auto;min-height:44px}.tdel{position:absolute;top:4px;left:4px;width:28px;height:28px;border:0;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);font-size:14px;line-height:28px;padding:0;cursor:pointer}
 .crumb{display:flex;gap:8px;margin-bottom:10px}
 .crumb .btn{flex:1}
 .box{background:#fff;border-radius:12px;padding:12px;margin-top:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
