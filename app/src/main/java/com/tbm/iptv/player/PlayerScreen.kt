@@ -519,6 +519,7 @@ private fun Controls(a: PlayerActivity) {
                 if (ui.isLive || ui.inCatchup) BarBtn(Icons.Filled.Replay, L("התוכנית מההתחלה")) { a.touched(); a.startOverProgram() }
                 if (ui.isLive || ui.inCatchup) BarBtn(Icons.Filled.Schedule, L("סנכרון שעות")) { a.touched(); cuFix = true }
                 BarBtn(Icons.Filled.Lock, L("נעילה")) { ui.locked = true }
+                if (!ui.isLive && ui.hasPrev) BarBtn(Icons.Filled.SkipPrevious, L("הפרק הקודם")) { a.prev() }
                 if (!ui.isLive && ui.hasNext) BarBtn(Icons.Filled.SkipNext, L("הפרק הבא")) { a.next() }
             }
         }
