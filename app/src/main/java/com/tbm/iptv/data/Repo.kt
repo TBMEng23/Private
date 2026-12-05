@@ -69,7 +69,9 @@ object Repo {
         if (!force && state.value !is LoadState.Ready) {
             val snap = Snapshot.load(p.id)
             if (snap != null) {
-                state.value = LoadState.Ready(snap)
+                // Plex מהפעם הקודמת – מוצג מיד יחד עם הרשימה (בלי לחכות לרשת); מתרענן ברקע
+                val pc = runCatching { Plex.cached() }.getOrNull()
+                state.value = LoadState.Ready(if (pc == null) snap else snap.copy(movies = snap.movies + pc.first, series = snap.series + pc.second))
                 Shelf.update(p, snap)
                 scope.launch { Epg.load(p, snap, false) }
                 if (Snapshot.age(p.id) < Prefs.refreshHours * 3_600_000L) {
@@ -106,18 +108,25 @@ object Repo {
 
     private fun addPlexQuietly(c0: Content) {
         if (!(Plex.connected && Plex.enabled)) return
+        val shown = content
         scope.launch {
             val plex = runCatching { Plex.load() }.getOrNull() ?: return@launch
             val cur = content ?: return@launch
-            if (cur !== c0) return@launch
-            state.value = LoadState.Ready(c0.copy(movies = c0.movies + plex.first, series = c0.series + plex.second))
+            if (cur !== shown) return@launch
+            // אם הספרייה לא השתנתה מהשמורה – לא מחליפים את התוכן (בלי בנייה מחדש של הקטלוג)
+            val oldKeys = cur.movies.filter { it.key.startsWith("plex:") }.map { it.key } + cur.series.filter { it.key.startsWith("plex:") }.map { it.key }
+            val newKeys = plex.first.map { it.key } + plex.second.map { it.key }
+            if (oldKeys != newKeys) state.value = LoadState.Ready(c0.copy(movies = c0.movies + plex.first, series = c0.series + plex.second))
             scanPlexHeb(plex.first + plex.second)
         }
     }
 
+    /** בדיקת דיבוב ב-Plex – בחוט נפרד בעדיפות נמוכה (לא תוקע את בניית הקטלוג שהמסכים מחכים לה) */
+    private val plexScan by lazy { Work.pool(1, "tbm-plexscan") }
+
     /** ברקע: בודק ב-Plex אילו כותרים מדובבים לעברית (פעם אחת לכל כותר) ומרענן את התגים */
     private fun scanPlexHeb(items: List<Entry>) {
-        scope.launch(Work.one) {
+        scope.launch(plexScan) {
             if (runCatching { Plex.scanHeb(items) }.getOrDefault(false))
                 kotlinx.coroutines.withContext(Dispatchers.Main) { Prefs.bump() }
         }

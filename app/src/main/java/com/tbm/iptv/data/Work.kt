@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
  *  ui  – חישובי שורות למסכים, עד שניים במקביל
  */
 object Work {
-    private fun pool(n: Int, name: String) = Executors.newFixedThreadPool(n) { r ->
+    fun pool(n: Int, name: String) = Executors.newFixedThreadPool(n) { r ->
         Thread({ runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }; r.run() }, name).apply { isDaemon = true }
     }.asCoroutineDispatcher()
 

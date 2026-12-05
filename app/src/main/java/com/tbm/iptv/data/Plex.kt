@@ -159,6 +159,37 @@ object Plex {
         ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
 
     /** כל הסרטים והסדרות מכל הספריות */
+    // ---------------- ספרייה שמורה במכשיר: מוצגת מיד בפתיחה, ומתרעננת ברקע ----------------
+    private val libFile get() = java.io.File(com.tbm.iptv.App.instance.filesDir, "plex_lib.tsv")
+    private fun esc(v: String?) = (v ?: "").replace('\t', ' ').replace('\n', ' ')
+
+    /** הספרייה מהפעם הקודמת (בלי רשת) */
+    fun cached(): Pair<List<Channel>, List<SeriesItem>>? {
+        if (!connected || !enabled) return null
+        return runCatching {
+            val f = libFile; if (!f.exists()) return null
+            val movies = ArrayList<Channel>(); val series = ArrayList<SeriesItem>()
+            f.forEachLine { l ->
+                val p = l.split('\t'); if (p.size < 9) return@forEachLine
+                val added = p[6].toLongOrNull() ?: 0L; val rating = p[7].toFloatOrNull() ?: 0f
+                if (p[0] == "m") movies += Channel(key = p[1], name = p[2], logo = p[3].ifBlank { null }, group = p[4], url = p[5],
+                    kind = Kind.MOVIE, added = added, rating = rating)
+                else series += SeriesItem(key = p[1], name = p[2], logo = p[3].ifBlank { null }, group = p[4],
+                    plot = p[8].ifBlank { null }, added = added, rating = rating)
+            }
+            movies to series
+        }.getOrNull()
+    }
+
+    private fun saveLib(movies: List<Channel>, series: List<SeriesItem>) = runCatching {
+        val tmp = java.io.File(libFile.path + ".tmp")
+        tmp.bufferedWriter().use { w ->
+            movies.forEach { m -> w.write(listOf("m", m.key, esc(m.name), esc(m.logo), esc(m.group), esc(m.url), m.added, m.rating, "").joinToString("\t")); w.write("\n") }
+            series.forEach { m -> w.write(listOf("s", m.key, esc(m.name), esc(m.logo), esc(m.group), "", m.added, m.rating, esc(m.plot)).joinToString("\t")); w.write("\n") }
+        }
+        tmp.renameTo(libFile)
+    }
+
     fun load(): Pair<List<Channel>, List<SeriesItem>> {
         if (!connected || !enabled) return emptyList<Channel>() to emptyList()
         val movies = ArrayList<Channel>(); val series = ArrayList<SeriesItem>()
@@ -182,6 +213,7 @@ object Plex {
                 }
             }
         }
+        saveLib(movies, series)
         return movies to series
     }
 
