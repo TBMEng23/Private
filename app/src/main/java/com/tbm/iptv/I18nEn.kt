@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "ניקוד אוטומטי לפני הקראה (Gemini)" to "Auto-vocalize (nikud) before reading (Gemini)",
+        "לניקוד צריך מפתח Gemini (בהגדרות הבנת עלילה ודמויות)" to "Nikud needs a Gemini key (in plot & characters settings)",
         "🎯 הכתוביות סונכרנו לפי הכתובית האנגלית ({0} שנ')" to "🎯 Subtitles synced to the English subtitle ({0} s)",
         "צפה עד הסוף" to "Watch credits",
         "הפרק הקודם" to "Previous episode",

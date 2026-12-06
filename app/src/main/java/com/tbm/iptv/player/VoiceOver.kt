@@ -245,7 +245,14 @@ class VoiceOver(
             for (i in nextIdx until cues.size) {
                 val c = cues[i]
                 if (c.start > p + 120_000) break
-                if (c.state == 0) { synth(i, c); break }
+                if (c.state == 0) {
+                    // ניקוד לפני ההקראה: מבקשים קבוצת שורות קרובות ומחכים לה עד 8 שניות (אחרת מקריאים בלי)
+                    if (Nikud.pending(c.text)) {
+                        Nikud.request(cues.subList(i, minOf(i + 40, cues.size)).map { it.text })
+                        if (Nikud.busySince != 0L && System.currentTimeMillis() - Nikud.busySince < 8_000) break
+                    }
+                    synth(i, c); break
+                }
             }
         }
         // ניקוי: קבצים של שורות שעברו לפני יותר מחצי דקה (נוצרים מחדש בחינם אם חוזרים אחורה)
@@ -264,7 +271,7 @@ class VoiceOver(
         tts.setSpeechRate(Prefs.voiceRate * sp.rate)
         val f = java.io.File(dubDir, "g${gen}_$i.wav")
         c.state = 1; synthIdx = i; synthAt = System.currentTimeMillis()
-        val r = runCatching { tts.synthesizeToFile(c.text, android.os.Bundle(), f, "s$gen:$i") }.getOrDefault(TextToSpeech.ERROR)
+        val r = runCatching { tts.synthesizeToFile(Nikud.get(c.text) ?: c.text, android.os.Bundle(), f, "s$gen:$i") }.getOrDefault(TextToSpeech.ERROR)
         if (r != TextToSpeech.SUCCESS) { c.state = 3; synthIdx = -1 }
     }
 
@@ -351,7 +358,7 @@ class VoiceOver(
             voiceFor(sp)?.let { runCatching { tts.voice = it } }
             tts.setPitch(sp.pitch)
             tts.setSpeechRate(Prefs.voiceRate * sp.rate)
-            tts.speak(text, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "c${System.nanoTime()}")
+            tts.speak(Nikud.get(text) ?: text, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "c${System.nanoTime()}")
         }
     }
 
@@ -436,7 +443,7 @@ class VoiceOver(
                 val vid = (if (ci >= 0) charVoice(ci) else "").ifBlank { Eleven.voiceFor(role) }.ifBlank { Eleven.voiceFor("narrator") }
                 if (vid.isBlank()) { fallbackDevice(text, sp); continue }
                 val f = try {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Eleven.synth(text, vid, lang) }
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Eleven.synth(Nikud.get(text) ?: text, vid, lang) }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     if (System.currentTimeMillis() - elFailToast > 60_000) { elFailToast = System.currentTimeMillis(); onMissingVoice("ElevenLabs: " + (e.message ?: "")) }

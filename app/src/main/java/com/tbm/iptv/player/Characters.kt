@@ -113,7 +113,7 @@ object Characters {
         return pick
     }
 
-    private fun ask(prompt: String): JSONObject {
+    internal fun ask(prompt: String): JSONObject {
         var last: Exception? = null
         for (m in models()) {
             try {

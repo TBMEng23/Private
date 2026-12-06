@@ -703,6 +703,8 @@ private fun PlayerPage() {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text(L("קריינות AI מהכתוביות"), fontWeight = FontWeight.Bold)
             SwitchRow(L("להפעיל אוטומטית בסרטים וסדרות"), Prefs.voiceDefault) { Prefs.voiceDefault = it }
+            SwitchRow(L("ניקוד אוטומטי לפני הקראה (Gemini)"), com.tbm.iptv.player.Nikud.on) { com.tbm.iptv.player.Nikud.on = it }
+            if (com.tbm.iptv.player.Nikud.on && com.tbm.iptv.player.Characters.key.isBlank()) Hint(L("לניקוד צריך מפתח Gemini (בהגדרות הבנת עלילה ודמויות)"))
             VoiceSettings()
             Text(L("מהירות דיבור: {0}×", "%.1f".format(Prefs.voiceRate)), fontSize = 13.sp)
             Slider(value = Prefs.voiceRate, onValueChange = { Prefs.voiceRate = it }, valueRange = 0.6f..1.8f)
