@@ -147,6 +147,7 @@ class VoiceOver(
     private var lastPos = -1L
     private var synthIdx = -1
     private var synthAt = 0L
+    private var azDownUntil = 0L
     private var loopJob: kotlinx.coroutines.Job? = null
     private val dubDir by lazy { java.io.File(ctx.cacheDir, "dub").apply { mkdirs() } }
     /** פעיל = יש כתובית חיצונית עם זמנים; אז הקריינות לא תלויה באירועי הכתובית */
@@ -266,11 +267,28 @@ class VoiceOver(
         val who = if (VoiceCfg.style == "auto") Characters.speakersFor(c.parent) else null
         val ci = who?.let { it.getOrNull(c.seg) ?: it[0] } ?: -1
         val sp = if (ci >= 0) charSpeaker(ci) else decide(c.text, c.seg.coerceAtMost(1), null, false)
+        val f = java.io.File(dubDir, "g${gen}_$i.wav")
+        c.state = 1; synthIdx = i; synthAt = System.currentTimeMillis()
+        if (Azure.enabled && System.currentTimeMillis() > azDownUntil) {
+            // קולות Azure אמיתיים (גבר / אישה); ילד וסבא/סבתא – אותם קולות בגובה וקצב אחרים
+            val g = gen; val say = Nikud.get(c.text) ?: c.text
+            scope.launch {
+                val err = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { Azure.synth(say, sp, f) }.exceptionOrNull()
+                }
+                if (err == null) synthDone("s$g:$i", true)
+                else if (g == gen) {
+                    azDownUntil = System.currentTimeMillis() + 60_000
+                    if (synthIdx == i) synthIdx = -1
+                    if (c.state == 1) c.state = 0      // ינסה שוב בקול המובנה
+                    if (System.currentTimeMillis() - elFailToast > 60_000) { elFailToast = System.currentTimeMillis(); onMissingVoice(err.message ?: "Azure") }
+                }
+            }
+            return
+        }
         voiceFor(sp)?.let { runCatching { tts.voice = it } }
         tts.setPitch(sp.pitch)
         tts.setSpeechRate(Prefs.voiceRate * sp.rate)
-        val f = java.io.File(dubDir, "g${gen}_$i.wav")
-        c.state = 1; synthIdx = i; synthAt = System.currentTimeMillis()
         val r = runCatching { tts.synthesizeToFile(Nikud.get(c.text) ?: c.text, android.os.Bundle(), f, "s$gen:$i") }.getOrDefault(TextToSpeech.ERROR)
         if (r != TextToSpeech.SUCCESS) { c.state = 3; synthIdx = -1 }
     }

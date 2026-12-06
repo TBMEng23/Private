@@ -569,6 +569,7 @@ private fun ContentPage() {
     Card {
         Column(Modifier.padding(12.dp)) {
             ElevenSettings()
+            AzureSettings()
             Hint(L("איך משיגים מפתח: נרשמים ב-elevenlabs.io (יש חשבון חינמי) ← Developers ← API Keys ← Create Key – עם הרשאות Text to Speech ו-Voices (Read) – ומדביקים כאן."))
             val ectx = LocalContext.current
             TextButton(onClick = {
@@ -1755,6 +1756,48 @@ private fun VoiceSettings() {
     }
     Hint(L("קולות ☁ (רשת) נשמעים טבעיים יותר אבל צריכים אינטרנט. כשיש רק קול אחד, ההבדל בין גבר/אישה/ילד נעשה בגובה הקול."))
     Hint(L("לקולות טבעיים יותר: הגדרות ← תוכן ← ElevenLabs."))
+}
+
+/** Microsoft Azure: קולות עבריים טבעיים (גבר / אישה), 500 אלף תווים חינם בחודש */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AzureSettings() {
+    val az = com.tbm.iptv.player.Azure
+    val scope = rememberCoroutineScope()
+    Prefs.version.intValue
+    var msg by remember { mutableStateOf<String?>(null) }
+    var mp by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    Text(L("🗣 קולות Microsoft Azure (חינם עד 500 אלף תווים בחודש)"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+    Hint(L("קולות עבריים אמיתיים: אברי (גבר) והילה (אישה). ילד, סבא וסבתא נבנים מהם בגובה וקצב שונים. מפתח ואזור מקבלים ב-portal.azure.com ← Speech service (מסלול F0 חינמי)."))
+    Field(L("מפתח Azure Speech"), az.key, secret = true) { az.key = it }
+    Field(L("אזור (region), למשל westeurope"), az.region) { az.region = it }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(L("השתמש ב-Azure לדיבוב"), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = az.enabled,
+            onCheckedChange = { Prefs.setStr("voice_engine", if (it) "azure" else "device") }, enabled = az.key.isNotBlank())
+    }
+    if (az.key.isNotBlank()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            Triple(com.tbm.iptv.player.Speaker.MAN, L("גבר"), L("אני הולך הביתה, נתראה מחר.")),
+            Triple(com.tbm.iptv.player.Speaker.WOMAN, L("אישה"), L("אני הולכת הביתה, נתראה מחר.")),
+            Triple(com.tbm.iptv.player.Speaker.CHILD, L("ילד"), L("אמא, אפשר עוד גלידה?")),
+            Triple(com.tbm.iptv.player.Speaker.OLD_WOMAN, L("סבתא"), L("בוא, חמוד, סבתא הכינה לך עוגה.")),
+            Triple(com.tbm.iptv.player.Speaker.OLD_MAN, L("סבא"), L("כשאני הייתי בגילך, הלכנו ברגל.")),
+        ).forEach { (sp, label, text) ->
+            TextButton(onClick = {
+                msg = L("מייצר…")
+                scope.launch {
+                    val f = java.io.File(com.tbm.iptv.App.instance.cacheDir, "az_test.wav")
+                    val err = withContext(Dispatchers.IO) { runCatching { az.synth(text, sp, f) }.exceptionOrNull() }
+                    if (err != null) { msg = err.message; return@launch }
+                    msg = null
+                    mp?.release()
+                    mp = android.media.MediaPlayer().apply { setDataSource(f.path); setOnCompletionListener { it.release(); if (mp === it) mp = null }; prepare(); start() }
+                }
+            }) { Text("▶ $label") }
+        }
+    }
+    msg?.let { Hint(it) }
 }
 
 /** ElevenLabs: מפתח, מנוע, וקול לכל תפקיד (גבר / אישה / ילד / זקן / זקנה / מספר) */

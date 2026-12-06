@@ -220,7 +220,7 @@ class PlayerActivity : FragmentActivity() {
         if (subFile == null && ui.subLabel == null) toast(L("קריינות תתחיל כשתיטען כתובית"))
         if (voice == null) voice = VoiceOver(this,
             onDuck = { d -> if (!ui.casting) player.volume = if (d) Prefs.voiceDuck else 1f },
-            onMissingVoice = { toast(L("אין קול מותקן לשפה הזו – התקן קול עברי בהגדרות אנדרואיד ← המרת טקסט לדיבור (Google)")) })
+            onMissingVoice = { m -> if (m.startsWith("Azure") || m.startsWith("ElevenLabs")) toast(m) else toast(L("אין קול מותקן לשפה הזו – התקן קול עברי בהגדרות אנדרואיד ← המרת טקסט לדיבור (Google)")) })
         voice?.setLanguage(subFile?.lang ?: "he")
         voice?.attachTimed(
             src = {
