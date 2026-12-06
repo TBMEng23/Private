@@ -135,7 +135,7 @@ class VoiceOver(
     // ================= דיבוב מתוזמן: ייצור מראש לקבצים + ניגון בזמן הכתובית =================
     class DubSource(val key: String, val text: () -> String)
     private class DCue(val start: Long, val end: Long, val text: String, val parent: String, val seg: Int, val slot: Long) {
-        var file: java.io.File? = null; var dur = 0L; var state = 0   // 0 לא נוצר, 1 בייצור, 2 מוכן, 3 נכשל
+        var file: java.io.File? = null; var dur = 0L; var lead = 0L; var state = 0   // 0 לא נוצר, 1 בייצור, 2 מוכן, 3 נכשל
     }
     private var srcFn: (() -> DubSource?)? = null
     private var posFn: () -> Long = { 0L }
@@ -155,7 +155,8 @@ class VoiceOver(
     fun attachTimed(src: () -> DubSource?, pos: () -> Long, playing: () -> Boolean) {
         srcFn = src; posFn = pos; playFn = playing
         if (loopJob?.isActive == true) return
-        loopJob = scope.launch { while (true) { runCatching { tick() }; kotlinx.coroutines.delay(150) } }
+        // בדיקה כל 50ms – כדי שהשורה תיכנס בדיוק בתחילת הכתובית
+        loopJob = scope.launch { while (true) { runCatching { tick() }; kotlinx.coroutines.delay(50) } }
     }
 
     private val tsRx = Regex("""(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})""")
@@ -235,7 +236,7 @@ class VoiceOver(
             val c = cues.getOrNull(nextIdx)
             if (c != null && c.start - 60 <= p && c.state == 2) {
                 nextIdx++
-                c.file?.let { f -> if (f.exists()) playTimed(f, (c.dur.toFloat() / c.slot.coerceAtLeast(400)).coerceIn(1f, 1.6f)) }
+                c.file?.let { f -> if (f.exists()) playTimed(f, ((c.dur - c.lead).toFloat() / c.slot.coerceAtLeast(400)).coerceIn(1f, 1.6f), c.lead) }
             }
         }
         // ייצור מראש: עד 2 דקות קדימה, שורה אחת בכל פעם
@@ -274,7 +275,7 @@ class VoiceOver(
         val c = dcues.getOrNull(i) ?: return
         val f = java.io.File(dubDir, "g${g}_$i.wav")
         if (!ok || !f.exists() || f.length() < 100) { c.state = 3; return }
-        c.file = f; c.dur = wavMs(f); c.state = 2
+        c.file = f; c.dur = wavMs(f); c.lead = leadMs(f); c.state = 2
     }
 
     private fun synthStopped(id: String) {
@@ -291,8 +292,20 @@ class VoiceOver(
         (f.length() - 44) * 1000 / (rate.toLong() * ch * (bits / 8)).coerceAtLeast(1)
     }.getOrDefault(0L)
 
+    /** השקט שבתחילת קובץ הדיבור (מנוע הדיבור מוסיף אותו) – מדלגים עליו כדי שהמילה הראשונה תיכנס בזמן */
+    private fun leadMs(f: java.io.File): Long = runCatching {
+        val b = f.readBytes(); if (b.size < 46) return 0L
+        val bb = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val ch = bb.getShort(22).toInt().coerceAtLeast(1); val rate = bb.getInt(24); val bits = bb.getShort(34).toInt()
+        if (bits != 16 || rate <= 0) return 0L
+        var i = 44
+        while (i + 1 < b.size && kotlin.math.abs(bb.getShort(i).toInt()) < 900) i += 2
+        val ms = (i - 44).toLong() / 2 / ch * 1000 / rate
+        (ms - 30).coerceIn(0L, 600L)
+    }.getOrDefault(0L)
+
     /** ניגון שורה מוכנה; אם הקודמת עוד מדברת – החדשה גוברת */
-    private fun playTimed(f: java.io.File, speed: Float) {
+    private fun playTimed(f: java.io.File, speed: Float, lead: Long = 0L) {
         stopMp()
         val p = android.media.MediaPlayer()
         mp = p
@@ -300,6 +313,7 @@ class VoiceOver(
             p.setDataSource(f.path)
             p.setOnPreparedListener {
                 runCatching { it.playbackParams = it.playbackParams.setSpeed(speed) }
+                if (lead > 0) runCatching { it.seekTo(lead.toInt()) }
                 speaking++; onDuck(true); it.start()
             }
             p.setOnCompletionListener {
