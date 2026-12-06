@@ -31,7 +31,9 @@ object VoiceCfg {
 }
 
 enum class Speaker(val pitch: Float, val rate: Float) {
-    NARRATOR(1.0f, 1.0f), MAN(0.82f, 0.98f), WOMAN(1.18f, 1.0f), CHILD(1.55f, 1.08f)
+    NARRATOR(1.0f, 1.0f), MAN(0.82f, 0.98f), WOMAN(1.18f, 1.0f), CHILD(1.55f, 1.08f),
+    // מבוגרים (סבא / סבתא): קול נמוך ואיטי יותר מגבר/אישה רגילים
+    OLD_MAN(0.70f, 0.88f), OLD_WOMAN(0.98f, 0.88f)
 }
 
 /** זיהוי מגדר הדובר מתוך הדקדוק העברי ("אני הולכת" / "אני הולך", "אני בטוחה" / "אני בטוח") */
@@ -121,7 +123,7 @@ class VoiceOver(
     }
 
     private fun voiceFor(s: Speaker): Voice? {
-        val name = when (s) { Speaker.MAN -> VoiceCfg.maleVoice; Speaker.WOMAN, Speaker.CHILD -> VoiceCfg.femaleVoice; else -> "" }
+        val name = when (s) { Speaker.MAN, Speaker.OLD_MAN -> VoiceCfg.maleVoice; Speaker.WOMAN, Speaker.CHILD, Speaker.OLD_WOMAN -> VoiceCfg.femaleVoice; else -> "" }
         return voices.firstOrNull { it.name == name } ?: voices.firstOrNull { !it.isNetworkConnectionRequired } ?: voices.firstOrNull()
     }
 
@@ -340,7 +342,12 @@ class VoiceOver(
     /** דמות שזוהתה בניתוח העלילה → סוג קול */
     private fun charSpeaker(ci: Int): Speaker {
         val ch = Characters.current?.chars?.getOrNull(ci) ?: return Speaker.NARRATOR
-        return when { ch.age == "child" -> Speaker.CHILD; ch.gender > 0 -> Speaker.WOMAN; ch.gender < 0 -> Speaker.MAN; else -> Speaker.NARRATOR }
+        return when {
+            ch.age == "child" -> Speaker.CHILD
+            ch.age == "old" && ch.gender > 0 -> Speaker.OLD_WOMAN
+            ch.age == "old" && ch.gender < 0 -> Speaker.OLD_MAN
+            ch.gender > 0 -> Speaker.WOMAN; ch.gender < 0 -> Speaker.MAN; else -> Speaker.NARRATOR
+        }
     }
 
     /** קול ElevenLabs קבוע לדמות: הדמות הראשית מכל מין מקבלת את הקול שנבחר בהגדרות, האחרות – קולות אחרים מאותו מין */
@@ -348,12 +355,21 @@ class VoiceOver(
         val cast = Characters.current ?: return ""
         cast.voice[ci]?.let { return it }
         val ch = cast.chars.getOrNull(ci) ?: return ""
-        fun grp(c: Characters.Ch) = when { c.age == "child" -> "child"; c.gender > 0 -> "f"; c.gender < 0 -> "m"; else -> "u" }
+        fun grp(c: Characters.Ch) = when {
+            c.age == "child" -> "child"
+            c.age == "old" && c.gender > 0 -> "ow"; c.age == "old" && c.gender < 0 -> "om"
+            c.gender > 0 -> "f"; c.gender < 0 -> "m"; else -> "u"
+        }
         val g = grp(ch)
-        val role = when (g) { "child" -> "child"; "f" -> "woman"; "m" -> "man"; else -> "narrator" }
+        val role = when (g) { "child" -> "child"; "ow" -> "old_woman"; "om" -> "old_man"; "f" -> "woman"; "m" -> "man"; else -> "narrator" }
         val roleV = Eleven.voiceFor(role)
-        val pool = Eleven.cached().filter { v -> when (g) { "f", "child" -> v.gender == "female"; "m" -> v.gender == "male"; else -> false } }
-            .map { it.id }.filter { it != roleV && it != Eleven.voiceFor("narrator") }
+        val all = Eleven.cached()
+        val pool = when (g) {
+            // סבא / סבתא: קודם קולות מבוגרים מאותו מין (לפי התווית ב-ElevenLabs)
+            "ow" -> all.filter { it.gender == "female" && it.age == "old" }
+            "om" -> all.filter { it.gender == "male" && it.age == "old" }
+            else -> all.filter { v -> when (g) { "f", "child" -> v.gender == "female" && v.age != "old"; "m" -> v.gender == "male" && v.age != "old"; else -> false } }
+        }.map { it.id }.filter { it != roleV && it != Eleven.voiceFor("narrator") }
         val ordered = (listOf(roleV) + pool).filter { it.isNotBlank() }.distinct()
         val rank = cast.chars.withIndex().filter { grp(it.value) == g }.sortedByDescending { it.value.lines }.indexOfFirst { it.index == ci }
         val v = if (ordered.isEmpty()) "" else ordered[rank.coerceAtLeast(0) % ordered.size]
@@ -394,7 +410,7 @@ class VoiceOver(
                 if (text.isBlank()) continue
                 val ci = who?.let { it.getOrNull(i) ?: it[0] } ?: -1
                 val sp = if (ci >= 0) charSpeaker(ci) else decide(text, i.coerceAtMost(1), if (i == 0) heard else null, cont)
-                val role = when (sp) { Speaker.MAN -> "man"; Speaker.WOMAN -> "woman"; Speaker.CHILD -> "child"; else -> "narrator" }
+                val role = when (sp) { Speaker.MAN -> "man"; Speaker.WOMAN -> "woman"; Speaker.CHILD -> "child"; Speaker.OLD_MAN -> "old_man"; Speaker.OLD_WOMAN -> "old_woman"; else -> "narrator" }
                 val vid = (if (ci >= 0) charVoice(ci) else "").ifBlank { Eleven.voiceFor(role) }.ifBlank { Eleven.voiceFor("narrator") }
                 if (vid.isBlank()) { fallbackDevice(text, sp); continue }
                 val f = try {

@@ -136,7 +136,7 @@ object Characters {
         throw last ?: RuntimeException("Gemini")
     }
 
-    private fun cacheFile(id: String) = File(com.tbm.iptv.App.instance.filesDir, "cast_" + java.security.MessageDigest.getInstance("MD5")
+    private fun cacheFile(id: String) = File(com.tbm.iptv.App.instance.filesDir, "cast2_" + java.security.MessageDigest.getInstance("MD5")
         .digest(id.toByteArray()).joinToString("") { "%02x".format(it) } + ".json")
 
     /** ניתוח (ברקע, IO). id = מפתח הפריט + חתימת הכתובית */
@@ -157,6 +157,7 @@ object Characters {
                 .append(cast.joinToString("; ") { it.name + " (" + when (it.gender) { 1 -> "female"; -1 -> "male"; else -> "?" } + ")" }).append("\n")
             sb.append("""
 Below are ALL subtitle cues in order, as "<id>|<text>" (the language may be Hebrew; Hebrew verb/adjective gender is a strong clue for the speaker's gender, e.g. "אני הולכת"=female, "אני הולך"=male; vocatives and names show who is addressed, so the speaker is someone else).
+First work out who the characters are from the plot AND from the subtitles themselves: family roles and how people are addressed or described ("Grandma", "Granny", "Nana", "Grandpa", "סבתא", "סבא", "Mom", "Dad", "Aunt", "Uncle", "Sir", "old man", "kid", "baby", "my son", "my daughter", "Mrs.", school kids, etc.). Set each character's "age" to match who they really are: grandparents and elderly people = "old", kids and babies = "child", everyone else = "adult". A grandmother must be female + old, a grandfather male + old, a little girl female + child.
 For each cue decide which character SPEAKS it, using the plot, the conversation flow and the scene. Keep speakers consistent: the same person keeps talking across consecutive cues unless the dialogue turns. A cue whose lines start with "-" contains two speakers: give both, first and second.
 Return JSON only:
 {"characters":[{"name":"...","gender":"m|f|u","age":"child|adult|old"}],"cues":"<id>:<charIndex>[/<charIndex>],<id>:<charIndex>,..."}
