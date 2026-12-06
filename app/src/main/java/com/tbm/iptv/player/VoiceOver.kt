@@ -211,8 +211,16 @@ class VoiceOver(
         if (src.key != dubKey) {
             dubKey = src.key
             val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parse(src.text()) }
-            resetTimed(); dcues = list
-            cur[0] = Speaker.NARRATOR; cur[1] = Speaker.NARRATOR
+            val old = dcues
+            if (old.size == list.size && old.isNotEmpty() && old.indices.all { old[it].text == list[it].text && old[it].seg == list[it].seg }) {
+                // רק הזמנים זזו (סנכרון לפי פס הקול / הזזה ידנית): שומרים את כל מה שכבר הוכן ברקע ורק מעדכנים זמנים
+                for (i in list.indices) { val o = old[i]; val n = list[i]; n.file = o.file; n.dur = o.dur; n.lead = o.lead; n.state = o.state }
+                stopMp(); dcues = list
+                val p0 = posFn(); nextIdx = list.indexOfFirst { it.end > p0 }.let { if (it < 0) list.size else it }; lastPos = p0
+            } else {
+                resetTimed(); dcues = list
+                cur[0] = Speaker.NARRATOR; cur[1] = Speaker.NARRATOR
+            }
         }
         val cues = dcues
         if (cues.isEmpty()) return
