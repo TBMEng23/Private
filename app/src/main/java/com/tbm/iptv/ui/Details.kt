@@ -595,9 +595,9 @@ private fun SourcesBlock(e: com.tbm.iptv.data.Entry, kind: Kind, onPick: (com.tb
                                 modifier = Modifier.background(com.tbm.iptv.ui.DubGreen, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                             Text(o.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        // מאיפה: שרת הסרטים או Plex
+                        // מאיפה: שרת IPTV או שרת פלקס
                         val fromPlex = o.key.startsWith("plex:")
-                        Text((if (fromPlex) L("מ-Plex") else L("משרת הסרטים")) + "  ·  " + o.group + if (cur) "  ·  " + L("נוכחי") else "",
+                        Text((if (fromPlex) L("שרת פלקס") else L("שרת IPTV")) + "  ·  " + o.group + if (cur) "  ·  " + L("נוכחי") else "",
                             color = Color(0xFF9A9BA3), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Plex: שפות שמע וכתוביות בקובץ
                         if (fromPlex) com.tbm.iptv.data.PlexLangs.label(o.key)?.let {
