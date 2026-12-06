@@ -222,6 +222,14 @@ class PlayerActivity : FragmentActivity() {
             onDuck = { d -> if (!ui.casting) player.volume = if (d) Prefs.voiceDuck else 1f },
             onMissingVoice = { toast(L("אין קול מותקן לשפה הזו – התקן קול עברי בהגדרות אנדרואיד ← המרת טקסט לדיבור (Google)")) })
         voice?.setLanguage(subFile?.lang ?: "he")
+        voice?.attachTimed(
+            src = {
+                val sf = subFile
+                if (!ui.voiceOn || ui.casting || sf == null || Eleven.enabled || sf.ext == "ass" || sf.ext == "ssa") null
+                else { val off = ui.subOffset; val sc = subScale
+                    VoiceOver.DubSource("${System.identityHashCode(sf)}|$off|$sc") { SubtitleManager.shiftedText(sf, off, sc) } }
+            },
+            pos = { player.currentPosition }, playing = { player.isPlaying })
         ui.voiceOn = true
         toast(L("קריינות AI פעילה"))
         startCast()

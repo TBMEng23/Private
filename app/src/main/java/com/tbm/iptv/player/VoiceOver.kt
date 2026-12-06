@@ -67,7 +67,7 @@ object HebGender {
 
 /** קריינות AI: מקריא את הכתובית בקול ומנמיך את הקול המקורי בזמן הדיבור */
 class VoiceOver(
-    ctx: Context,
+    private val ctx: Context,
     private val onDuck: (Boolean) -> Unit,
     private val onMissingVoice: (String) -> Unit,
 ) : TextToSpeech.OnInitListener {
@@ -93,11 +93,17 @@ class VoiceOver(
         if (status != TextToSpeech.SUCCESS) { main.post { onMissingVoice("TTS") }; return }
         ready = true
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { main.post { speaking++; onDuck(true) } }
-            override fun onDone(id: String?) { main.post { speaking = (speaking - 1).coerceAtLeast(0); if (speaking == 0) onDuck(false) } }
+            override fun onStart(id: String?) { if (id?.startsWith("s") == true) return; main.post { speaking++; onDuck(true) } }
+            override fun onDone(id: String?) {
+                if (id?.startsWith("s") == true) { main.post { synthDone(id, true) }; return }
+                main.post { speaking = (speaking - 1).coerceAtLeast(0); if (speaking == 0) onDuck(false) } }
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { main.post { speaking = 0; onDuck(false) } }
-            override fun onStop(id: String?, interrupted: Boolean) { main.post { speaking = 0; onDuck(false) } }
+            override fun onError(id: String?) {
+                if (id?.startsWith("s") == true) { main.post { synthDone(id, false) }; return }
+                main.post { speaking = 0; onDuck(false) } }
+            override fun onStop(id: String?, interrupted: Boolean) {
+                if (id?.startsWith("s") == true) { main.post { synthStopped(id) }; return }
+                main.post { speaking = 0; onDuck(false) } }
         })
         applyLang()
     }
@@ -124,9 +130,180 @@ class VoiceOver(
         .replace(Regex("\\[[^\\]]*]|\\([^)]*\\)"), "")   // תיאורי קול לכבדי שמיעה
         .trim()
 
+    // ================= דיבוב מתוזמן: ייצור מראש לקבצים + ניגון בזמן הכתובית =================
+    class DubSource(val key: String, val text: () -> String)
+    private class DCue(val start: Long, val end: Long, val text: String, val parent: String, val seg: Int, val slot: Long) {
+        var file: java.io.File? = null; var dur = 0L; var state = 0   // 0 לא נוצר, 1 בייצור, 2 מוכן, 3 נכשל
+    }
+    private var srcFn: (() -> DubSource?)? = null
+    private var posFn: () -> Long = { 0L }
+    private var playFn: () -> Boolean = { false }
+    private var dubKey = ""
+    private var gen = 0
+    private var dcues: List<DCue> = emptyList()
+    private var nextIdx = 0
+    private var lastPos = -1L
+    private var synthIdx = -1
+    private var synthAt = 0L
+    private var loopJob: kotlinx.coroutines.Job? = null
+    private val dubDir by lazy { java.io.File(ctx.cacheDir, "dub").apply { mkdirs() } }
+    /** פעיל = יש כתובית חיצונית עם זמנים; אז הקריינות לא תלויה באירועי הכתובית */
+    val timedActive get() = dcues.isNotEmpty()
+
+    fun attachTimed(src: () -> DubSource?, pos: () -> Long, playing: () -> Boolean) {
+        srcFn = src; posFn = pos; playFn = playing
+        if (loopJob?.isActive == true) return
+        loopJob = scope.launch { while (true) { runCatching { tick() }; kotlinx.coroutines.delay(150) } }
+    }
+
+    private val tsRx = Regex("""(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})""")
+
+    /** SRT/VTT → שורות מתוזמנות; דיאלוג (שורות עם מקף) מתפצל לדוברים, הזמן מתחלק לפי אורך הטקסט */
+    private fun parse(text: String): List<DCue> {
+        val out = ArrayList<DCue>()
+        val blocks = text.replace("\r", "").split(Regex("\n\\s*\n"))
+        val raw = ArrayList<Triple<Long, Long, String>>()
+        for (b in blocks) {
+            val lines = b.lines()
+            val ti = lines.indexOfFirst { tsRx.containsMatchIn(it) }
+            if (ti < 0) continue
+            val g = tsRx.find(lines[ti])!!.groupValues.drop(1).map { it.toLong() }
+            val s = (g[0] * 3600 + g[1] * 60 + g[2]) * 1000 + g[3]
+            val e = (g[4] * 3600 + g[5] * 60 + g[6]) * 1000 + g[7]
+            val body = clean(lines.drop(ti + 1).joinToString("\n"))
+            if (e > s && body.isNotBlank()) raw += Triple(s, e, body)
+        }
+        raw.sortBy { it.first }
+        for ((k, r) in raw.withIndex()) {
+            val (s, e, body) = r
+            val nextStart = raw.getOrNull(k + 1)?.first ?: (e + 1500)
+            val slotEnd = minOf(nextStart, e + 1200).coerceAtLeast(e)
+            val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val segs = ArrayList<String>()
+            if (VoiceCfg.multi && lines.size > 1 && lines.any { it.startsWith("-") || it.startsWith("–") })
+                lines.forEach { l -> if (l.startsWith("-") || l.startsWith("–") || segs.isEmpty()) segs += l.trimStart('-', '–', ' ') else segs[segs.lastIndex] += " $l" }
+            else segs += lines.joinToString(" ").trimStart('-', '–', ' ')
+            val flat = lines.joinToString(" ")
+            val total = segs.sumOf { it.length }.coerceAtLeast(1)
+            var t = s
+            segs.forEachIndexed { i, sg ->
+                if (sg.isBlank()) return@forEachIndexed
+                val span = (slotEnd - s) * sg.length / total
+                out += DCue(t, if (i == segs.lastIndex) e else t + span, sg, flat, i, if (i == segs.lastIndex) slotEnd - t else span)
+                t += span
+            }
+        }
+        return out
+    }
+
+    private fun resetTimed() {
+        gen++; nextIdx = 0; lastPos = -1L; synthIdx = -1
+        stopMp()
+        dubDir.listFiles()?.forEach { it.delete() }
+    }
+
+    private suspend fun tick() {
+        if (!ready) return
+        val src = srcFn?.invoke()
+        if (src == null) { if (dcues.isNotEmpty()) { dcues = emptyList(); dubKey = ""; resetTimed() }; return }
+        if (src.key != dubKey) {
+            dubKey = src.key
+            val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { parse(src.text()) }
+            resetTimed(); dcues = list
+            cur[0] = Speaker.NARRATOR; cur[1] = Speaker.NARRATOR
+        }
+        val cues = dcues
+        if (cues.isEmpty()) return
+        val p = posFn()
+        // קפיצה בזמן (דילוג/חזרה) – עוצרים ומתחילים מהמקום החדש
+        if (lastPos >= 0 && (p < lastPos - 1500 || p > lastPos + 4000)) {
+            stopMp(); nextIdx = cues.indexOfFirst { it.end > p }.let { if (it < 0) cues.size else it }
+        }
+        lastPos = p
+        if (playFn()) {
+            while (nextIdx < cues.size && cues[nextIdx].start + 700 < p) nextIdx++   // פספסנו (לא היה מוכן בזמן)
+            val c = cues.getOrNull(nextIdx)
+            if (c != null && c.start - 60 <= p && c.state == 2) {
+                nextIdx++
+                c.file?.let { f -> if (f.exists()) playTimed(f, (c.dur.toFloat() / c.slot.coerceAtLeast(400)).coerceIn(1f, 1.6f)) }
+            }
+        }
+        // ייצור מראש: עד 2 דקות קדימה, שורה אחת בכל פעם
+        if (synthIdx >= 0 && System.currentTimeMillis() - synthAt > 10_000) { cues.getOrNull(synthIdx)?.state = 3; synthIdx = -1 }
+        if (synthIdx < 0) {
+            for (i in nextIdx until cues.size) {
+                val c = cues[i]
+                if (c.start > p + 120_000) break
+                if (c.state == 0) { synth(i, c); break }
+            }
+        }
+        // ניקוי: קבצים של שורות שעברו לפני יותר מחצי דקה (נוצרים מחדש בחינם אם חוזרים אחורה)
+        for (i in 0 until nextIdx) {
+            val c = cues[i]
+            if (c.state == 2 && c.end < p - 30_000) { c.file?.delete(); c.file = null; c.state = 0 }
+        }
+    }
+
+    private fun synth(i: Int, c: DCue) {
+        val who = if (VoiceCfg.style == "auto") Characters.speakersFor(c.parent) else null
+        val ci = who?.let { it.getOrNull(c.seg) ?: it[0] } ?: -1
+        val sp = if (ci >= 0) charSpeaker(ci) else decide(c.text, c.seg.coerceAtMost(1), null, false)
+        voiceFor(sp)?.let { runCatching { tts.voice = it } }
+        tts.setPitch(sp.pitch)
+        tts.setSpeechRate(Prefs.voiceRate * sp.rate)
+        val f = java.io.File(dubDir, "g${gen}_$i.wav")
+        c.state = 1; synthIdx = i; synthAt = System.currentTimeMillis()
+        val r = runCatching { tts.synthesizeToFile(c.text, android.os.Bundle(), f, "s$gen:$i") }.getOrDefault(TextToSpeech.ERROR)
+        if (r != TextToSpeech.SUCCESS) { c.state = 3; synthIdx = -1 }
+    }
+
+    private fun synthDone(id: String, ok: Boolean) {
+        val (g, i) = id.removePrefix("s").split(":").map { it.toIntOrNull() ?: -1 }.let { it[0] to it.getOrElse(1) { -1 } }
+        if (g != gen) return
+        if (synthIdx == i) synthIdx = -1
+        val c = dcues.getOrNull(i) ?: return
+        val f = java.io.File(dubDir, "g${g}_$i.wav")
+        if (!ok || !f.exists() || f.length() < 100) { c.state = 3; return }
+        c.file = f; c.dur = wavMs(f); c.state = 2
+    }
+
+    private fun synthStopped(id: String) {
+        val p = id.removePrefix("s").split(":"); if (p.getOrNull(0)?.toIntOrNull() != gen) return
+        val i = p.getOrNull(1)?.toIntOrNull() ?: return
+        if (synthIdx == i) synthIdx = -1
+        dcues.getOrNull(i)?.let { if (it.state == 1) it.state = 0 }
+    }
+
+    private fun wavMs(f: java.io.File): Long = runCatching {
+        val h = ByteArray(44); f.inputStream().use { it.read(h) }
+        val bb = java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val ch = bb.getShort(22).toInt(); val rate = bb.getInt(24); val bits = bb.getShort(34).toInt()
+        (f.length() - 44) * 1000 / (rate.toLong() * ch * (bits / 8)).coerceAtLeast(1)
+    }.getOrDefault(0L)
+
+    /** ניגון שורה מוכנה; אם הקודמת עוד מדברת – החדשה גוברת */
+    private fun playTimed(f: java.io.File, speed: Float) {
+        stopMp()
+        val p = android.media.MediaPlayer()
+        mp = p
+        runCatching {
+            p.setDataSource(f.path)
+            p.setOnPreparedListener {
+                runCatching { it.playbackParams = it.playbackParams.setSpeed(speed) }
+                speaking++; onDuck(true); it.start()
+            }
+            p.setOnCompletionListener {
+                speaking = (speaking - 1).coerceAtLeast(0); if (speaking == 0) onDuck(false)
+                it.release(); if (mp === it) mp = null
+            }
+            p.setOnErrorListener { m, _, _ -> speaking = 0; onDuck(false); m.release(); if (mp === m) mp = null; true }
+            p.prepareAsync()
+        }.onFailure { runCatching { p.release() }; if (mp === p) mp = null }
+    }
+
     /** נקרא בכל שינוי כתובית */
     fun speak(raw: String) {
-        if (!ready) return
+        if (!ready || timedActive) return
         val body = clean(raw)
         val flat = body.replace('\n', ' ').trim()
         if (flat.isBlank() || flat == last) return
@@ -296,6 +473,7 @@ class VoiceOver(
 
     fun shutdown() {
         AudioTap.pitchOn = false
+        loopJob?.cancel(); runCatching { dubDir.listFiles()?.forEach { it.delete() } }
         elJob?.cancel(); stopMp(); scope.cancel()
         runCatching { tts.stop(); tts.shutdown() }
     }
