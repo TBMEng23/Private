@@ -80,7 +80,7 @@ object Localize {
     /** כותרת ותקציר מ-TMDB בשפת היעד (movie/tv) */
     fun tmdb(id: String?, tv: Boolean, to: String = target): Pair<String?, String?>? {
         val key = Prefs.tmdbKey
-        if (id.isNullOrBlank() || key.isBlank() || !enabled) return null
+        if (id.isNullOrBlank() || key.isBlank()) return null
         load()
         val ck = "tmdb|$to|$tv|$id"
         mem[ck]?.let { v -> return v.substringBefore('\u0001').ifBlank { null } to v.substringAfter('\u0001', "").ifBlank { null } }
@@ -99,6 +99,29 @@ object Localize {
     }
 
     private val searchGate = java.util.concurrent.Semaphore(3)
+
+    /** מזהה TMDB לפי שם הזרם (כשהספק לא שלח tmdb_id). null אם לא נמצא */
+    fun findTmdbId(raw: String, tv: Boolean): String? {
+        val key = Prefs.tmdbKey
+        if (key.isBlank()) return null
+        val pt = TitleParser.parse(raw)
+        val q = cleanTitle(pt.title).trim()
+        if (q.length < 2) return null
+        load()
+        val ck = "fid|$tv|${q.lowercase()}|${pt.year ?: ""}"
+        mem[ck]?.let { return it.ifBlank { null } }
+        return runCatching {
+            val bearer = key.length > 40
+            val y = pt.year?.let { if (tv) "&first_air_date_year=$it" else "&year=$it" } ?: ""
+            val url = "https://api.themoviedb.org/3/search/${if (tv) "tv" else "movie"}?include_adult=false&query=${Http.enc(q)}$y" +
+                (if (bearer) "" else "&api_key=${Http.enc(key)}")
+            val hdr = if (bearer) mapOf("Authorization" to "Bearer $key", "Accept" to "application/json") else emptyMap()
+            val arr = JSONObject(Http.get(url, hdr)).optJSONArray("results")
+            val id = arr?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }?.toString() ?: ""
+            mem[ck] = id; save()
+            id.ifBlank { null }
+        }.getOrNull()
+    }
 
     /** שם עברי מ-TMDB לפי שם הזרם (חיפוש סרט/סדרה) – לפרופיל ילדים. null אם אין או כבר בעברית */
     fun hebTitle(raw: String): String? {

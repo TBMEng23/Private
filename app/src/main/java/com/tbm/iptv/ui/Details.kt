@@ -212,14 +212,32 @@ private fun ResumeBar(pos: Long, dur: Long) {
 }
 
 @Composable
-private fun Plot(text: String?) {
-    if (text.isNullOrBlank()) return
+private fun Plot(text: String?, name: String? = null, tmdbId: String? = null, tv: Boolean = false) {
+    if (text.isNullOrBlank()) { PlotLink(name, tmdbId, tv); return }
     var open by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).clickable { open = !open }) {
         Text(text, color = Color(0xFFE4E4E8), fontSize = 14.sp, lineHeight = 20.sp, style = ContentDir,
             maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
         if (text.length > 140) Text(if (open) L("פחות") else L("עוד"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
+}
+
+/** אין תקציר: בטלפון – קישור לדף הסרט ב-TMDB (או חיפוש בגוגל); בטלוויזיה – הודעה קצרה */
+@Composable
+private fun PlotLink(name: String?, tmdbId: String?, tv: Boolean) {
+    if (name.isNullOrBlank()) return
+    val ctx = LocalContext.current
+    if (com.tbm.iptv.data.Device.isTv) {
+        Text(L("אין תקציר מהספק או מ-TMDB לתוכן הזה"), color = Color(0xFF9A9AA2), fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        return
+    }
+    val url = if (tmdbId != null) "https://www.themoviedb.org/${if (tv) "tv" else "movie"}/$tmdbId?language=he-IL"
+        else "https://www.google.com/search?q=" + Uri.encode(com.tbm.iptv.data.TitleParser.parse(name).title + " " + L("תקציר"))
+    Text(L("📖 לתקציר הסרט באינטרנט"), color = Color(0xFF6CB4FF), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).clickable {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        })
 }
 
 @Composable
@@ -422,7 +440,7 @@ fun SeriesScreen(s: SeriesItem, onBack: () -> Unit, onOpen: (SeriesItem) -> Unit
                 PlayRow(L("נגן"), fav, {}) { Prefs.toggleFav(s.key) }
             }
             SourcesBlock(s, Kind.SERIES) { o -> (o as? SeriesItem)?.let(onOpen) }
-            Plot(shown?.plot ?: s.plot)
+            Plot(shown?.plot ?: s.plot, s.name, shown?.tmdbId, true)
             DetailTabs(listOf(L("פרקים"), L("טריילר"), L("שחקנים"), L("תמונות")), tab) { tab = it }
         }
         when (tab) {
@@ -539,7 +557,7 @@ fun MovieScreen(c: Channel, onBack: () -> Unit, onOpen: (Channel) -> Unit = {}) 
                 }
             }
             SourcesBlock(c, Kind.MOVIE) { o -> (o as? Channel)?.let { Launcher.play(ctx, listOf(it.toPlay()), 0) } }
-            Plot(shown?.plot)
+            Plot(shown?.plot, c.name, shown?.tmdbId, false)
             DetailTabs(listOf(L("שחקנים"), L("טריילר"), L("תמונות")), tab) { tab = it }
         }
         when (tab) {
@@ -611,23 +629,31 @@ private fun SourcesBlock(e: com.tbm.iptv.data.Entry, kind: Kind, onPick: (com.tb
     }
 }
 
-/** מתרגם שם/תקציר/ז'אנר/שחקנים לשפת הממשק. מחזיר (שם מתורגם או null, מידע מתורגם) */
+/** מתרגם שם/תקציר/ז'אנר/שחקנים לשפת הממשק. מחזיר (שם מתורגם או null, מידע מתורגם).
+ *  כשהספק לא שלח תקציר – מחפש את הסרט/הסדרה ב-TMDB לפי השם (בעברית, ואם אין – באנגלית ומתרגם). */
 private suspend fun localizeInfo(name: String, i: MediaInfo, fallbackPlot: String?, tv: Boolean): Pair<String?, MediaInfo> =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (!Localize.enabled) return@withContext null to i
-        // כל שלב בנפרד – כשל באחד (רשת / TMDB) לא מבטל את השאר
         val heb = Regex("[\\u0590-\\u05FF]")
         val wantHe = !com.tbm.iptv.I18n.isEn
-        val tm = runCatching { Localize.tmdb(i.tmdbId, tv) }.getOrNull()
+        val plot0 = (i.plot ?: fallbackPlot)?.takeIf { it.isNotBlank() }
+        val id = i.tmdbId ?: if (plot0 == null || Localize.enabled) runCatching { Localize.findTmdbId(name, tv) }.getOrNull() else null
+        if (!Localize.enabled) {
+            // בלי תרגום: רק משלימים תקציר חסר (באנגלית מ-TMDB)
+            val en = if (plot0 == null) runCatching { Localize.tmdb(id, tv, "en")?.second }.getOrNull() else null
+            return@withContext null to i.copy(plot = plot0 ?: en, tmdbId = id)
+        }
+        // כל שלב בנפרד – כשל באחד (רשת / TMDB) לא מבטל את השאר
+        val tm = runCatching { Localize.tmdb(id, tv) }.getOrNull()
         // תקציר מ-TMDB רק אם הוא באמת בשפת היעד
         val tmPlot = tm?.second?.takeIf { !wantHe || heb.containsMatchIn(it) }
-        val plot0 = i.plot ?: fallbackPlot
-        val tr = runCatching { Localize.texts(listOf(if (tmPlot == null) plot0 else null, i.cast, i.director)) }
+        // אין תקציר מהספק ואין בעברית ב-TMDB → התקציר האנגלי של TMDB (יתורגם)
+        val basePlot = plot0 ?: if (tmPlot == null && wantHe) runCatching { Localize.tmdb(id, tv, "en")?.second }.getOrNull() else null
+        val tr = runCatching { Localize.texts(listOf(if (tmPlot == null) basePlot else null, i.cast, i.director)) }
             .getOrDefault(listOf(null, i.cast, i.director))
         val genre = runCatching { Localize.genre(i.genre) }.getOrDefault(i.genre)
         // בפרופיל ילדים – גם שם הסרט/הסדרה בעברית (המקורי מוצג מתחתיו)
         val heName = if (Prefs.isKids) runCatching { tm?.first?.takeIf { heb.containsMatchIn(it) } ?: Localize.hebTitle(name) }.getOrNull() else null
-        heName to i.copy(plot = tmPlot ?: tr.getOrNull(0) ?: plot0, genre = genre, cast = tr.getOrNull(1), director = tr.getOrNull(2))
+        heName to i.copy(plot = tmPlot ?: tr.getOrNull(0) ?: basePlot, genre = genre, cast = tr.getOrNull(1), director = tr.getOrNull(2), tmdbId = id)
     }
 
 
