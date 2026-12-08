@@ -49,7 +49,10 @@ object Azure {
             .post(ssml.toRequestBody("application/ssml+xml".toMediaType()))
             .build()
         Http.client.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw RuntimeException("Azure ${r.code}" + if (r.code == 401) " (מפתח או אזור שגויים)" else "")
+            if (!r.isSuccessful) throw RuntimeException("Azure ${r.code}" + when (r.code) {
+                401 -> " (מפתח או אזור שגויים)"
+                429 -> " (יותר מדי בקשות – המסלול החינמי מוגבל. נסה שוב בעוד כמה שניות)"
+                else -> "" })
             val b = r.body?.bytes() ?: throw RuntimeException("Azure: empty")
             if (b.size < 100) throw RuntimeException("Azure: empty")
             out.writeBytes(b)

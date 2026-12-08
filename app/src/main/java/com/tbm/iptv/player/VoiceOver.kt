@@ -148,6 +148,7 @@ class VoiceOver(
     private var synthIdx = -1
     private var synthAt = 0L
     private var azDownUntil = 0L
+    private var azBusy = false
     private var loopJob: kotlinx.coroutines.Job? = null
     private val dubDir by lazy { java.io.File(ctx.cacheDir, "dub").apply { mkdirs() } }
     /** פעיל = יש כתובית חיצונית עם זמנים; אז הקריינות לא תלויה באירועי הכתובית */
@@ -247,6 +248,8 @@ class VoiceOver(
                 val c = cues[i]
                 if (c.start > p + 120_000) break
                 if (c.state == 0) {
+                    // Azure עמוס (429 – יותר מדי בקשות במסלול החינמי): מחכים כמה שניות; רק שורה שמתחילה ממש עכשיו עוברת לקול המובנה
+                    if (Azure.enabled && System.currentTimeMillis() < azDownUntil && azBusy && c.start - p > 3_000) break
                     // ניקוד לפני ההקראה: מבקשים קבוצת שורות קרובות ומחכים לה עד 8 שניות (אחרת מקריאים בלי)
                     if (Nikud.pending(c.text)) {
                         Nikud.request(cues.subList(i, minOf(i + 40, cues.size)).map { it.text })
@@ -276,12 +279,14 @@ class VoiceOver(
                 val err = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { Azure.synth(say, sp, f) }.exceptionOrNull()
                 }
-                if (err == null) synthDone("s$g:$i", true)
+                if (err == null) { azBusy = false; synthDone("s$g:$i", true) }
                 else if (g == gen) {
-                    azDownUntil = System.currentTimeMillis() + 60_000
+                    val busy = err.message?.contains("429") == true
+                    azBusy = busy
+                    azDownUntil = System.currentTimeMillis() + if (busy) 4_000 else 60_000
                     if (synthIdx == i) synthIdx = -1
                     if (c.state == 1) c.state = 0      // ינסה שוב בקול המובנה
-                    if (System.currentTimeMillis() - elFailToast > 60_000) { elFailToast = System.currentTimeMillis(); onMissingVoice(err.message ?: "Azure") }
+                    if (!busy && System.currentTimeMillis() - elFailToast > 60_000) { elFailToast = System.currentTimeMillis(); onMissingVoice(err.message ?: "Azure") }
                 }
             }
             return
