@@ -300,6 +300,7 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
         recentChKeys.mapNotNull { byKey[it] }
     }
     val recentAll = remember(ver) { Prefs.recentAll() }
+    val favsH = remember(ver) { Prefs.favs() }
     val recent = remember(recentAll) { recentAll.filter { it.dur <= 0 || it.pos < it.dur * 0.95 } }
     val allowedKeys by bgState("h-allowed", movies, series, empty = emptySet<String>()) { (movies.map { it.key } + series.map { it.key }).toHashSet() }
     // "המשך צפייה" – אף פעם לא תוכן למבוגרים (גם כשהוא מוצג/פתוח בהגדרות)
@@ -376,7 +377,7 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
             RowTitle(L("המשך צפייה – סרטים"))
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(recentMovies) { r ->
-                    Poster(r.item.title, r.item.logo, false, r.pos.toFloat() / r.dur.coerceAtLeast(1),
+                    Poster(r.item.title, r.item.logo, r.item.key in favsH, r.pos.toFloat() / r.dur.coerceAtLeast(1),
                         onLong = { Prefs.removeResume(r.item.key) }) { Launcher.play(ctx, listOf(r.item), 0) }
                 }
             }
@@ -386,7 +387,7 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(recentEps) { r ->
                     val s = series.firstOrNull { it.name == r.item.seriesName } as? SeriesItem
-                    Poster(r.item.seriesName ?: r.item.title, s?.logo ?: r.item.logo, false, r.pos.toFloat() / r.dur.coerceAtLeast(1),
+                    Poster(r.item.seriesName ?: r.item.title, s?.logo ?: r.item.logo, s != null && s.key in favsH, r.pos.toFloat() / r.dur.coerceAtLeast(1),
                         sub = "S%02dE%02d".format(r.item.season ?: 0, r.item.episode ?: 0),
                         onLong = { Prefs.removeResume(r.item.key) }) {
                         if (s != null) nav(Screen.Series(s)) else Launcher.play(ctx, listOf(r.item), 0)
@@ -1531,7 +1532,8 @@ private fun RowsView(
     // כל החישובים על הקטלוג המלא (עשרות אלפי פריטים) – ברקע; במכשיר חלש זה תקע את המסך.
     // התוצאות נשמרות בזיכרון: בחזרה מסרט השורות מוכנות מיד, וכך הגלילה חוזרת לאותו מקום
     val k = kind.name
-    val byGroup by bgState("byGroup:$k", items, empty = emptyMap<String, List<Entry>>()) { items.groupBy { it.group } }
+    val byGroup0 by bgState<Map<String, List<Entry>>?>("byGroup:$k", items, empty = null) { items.groupBy { it.group } }
+    val byGroup = byGroup0 ?: emptyMap()
     val shownGroups = remember(groups, byGroup, locked) { groups.filter { it !in locked && byGroup[it] != null } }
     val favItems by bgState("fav:$k", items, favs, empty = emptyList<Entry>()) { items.filter { it.key in favs } }
     // תוכן "מומלץ": רק בשפות שהמשתמש מבין (בלי ערבית וכו')
@@ -1635,7 +1637,13 @@ private fun RowsView(
         items(shownGroups, key = { it }) { g ->
             CategoryStrip(g, byGroup[g].orEmpty(), kind, favs, nav, { onSeeAll(g) }, onLong)
         }
-        if (shownGroups.isEmpty()) item { Text(L("אין פריטים"), Modifier.padding(24.dp)) }
+        // בזמן חישוב (או כשהקטלוג עוד נבנה אחרי עדכון) – "טוען" ולא "אין פריטים"
+        if (shownGroups.isEmpty()) item {
+            if (byGroup0 == null || (items.isEmpty() && groups.isNotEmpty())) Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text(L("טוען…"), Modifier.padding(start = 10.dp))
+            } else Text(L("אין פריטים"), Modifier.padding(24.dp))
+        }
     }
 }
 
