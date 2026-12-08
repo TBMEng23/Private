@@ -38,10 +38,19 @@ object Parental {
 
 /** סינון אוטומטי לפרופיל ילדים לפי גיל: קטגוריות/ערוצי ילדים מותרים, תוכן קשה חסום */
 object KidsFilter {
-    private val kidsRx = Regex("(?i)(\\bkids?\\b|child|cartoon|toon|junior|\\bjr\\b|bab(y|ies)|preschool|nick|disney|cbeebies|cbbc|boomerang|cartoonito|pbs kids|ילדים|ילד|פעוטות|(^|[^א-ת])הופ|לולי|ניקלודיאון|דיסני|זום|חינוכית|baby ?tv)")
+    private val kidsRx = Regex("(?i)(\\bkids?\\b|child|cartoon|toon|junior|\\bjr\\b|bab(y|ies)|preschool|nick|disney(?!\\s*(\\+|plus|series|movies|סדרות|סרטים))|cbeebies|cbbc|boomerang|cartoonito|pbs kids|ילדים|ילד|פעוטות|(^|[^א-ת])הופ|לולי|ניקלודיאון|דיסני|זום|חינוכית|baby ?tv)")
     private val familyRx = Regex("(?i)(anim|anime|family|משפחה|משפחתי|אנימציה|אנימה|pixar|dreamworks)")
     private val teenRx = Regex("(?i)(teen|נוער|youth)")
     private val hardRx = Regex("(?i)(horror|אימה|slasher|gore|thriller|מותחן|crime|פשע|war\\b|מלחמה|erotic|ארוטי)")
+
+    // קטגוריות "רחבות" שמכילות גם תוכן למבוגרים (Disney+ עם מארוול/Star/ריאליטי, "אנימציה" עם South Park…):
+    // תוכן מהן מוצג לילדים רק אחרי שסיווג הגיל ב-TMDB אומת כמתאים
+    private val platformRx = Regex("(?i)disney\\s*(\\+|plus)|דיסני\\s*(\\+|פלוס)|disney\\s*(series|movies)|hulu|\\bstar\\b")
+    fun strictGroup(g: String, age: Int): Boolean =
+        platformRx.containsMatchIn(g) || (!kidsRx.containsMatchIn(g) && familyRx.containsMatchIn(g)) || (age >= 13 && !kidsRx.containsMatchIn(g) && teenRx.containsMatchIn(g))
+
+    /** פריטים מקטגוריות רחבות שממתינים לאימות גיל (נאספים בבניית רשימת הילדים, נבדקים ברקע) */
+    val pendingStrict = java.util.concurrent.ConcurrentHashMap<String, Entry>()
 
     fun matches(s: String, age: Int): Boolean =
         kidsRx.containsMatchIn(s) || (age >= 10 && familyRx.containsMatchIn(s)) || (age >= 13 && teenRx.containsMatchIn(s))
@@ -133,11 +142,17 @@ object KidsFilter {
         Repo.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 var hidden = 0
-                val todo = items.filter { cachedAge(it.key) == null }.take(150)
+                // קודם הפריטים שממתינים לאימות (מוסתרים עד שיאומתו), אחר כך המוצגים
+                val strict = pendingStrict.values.filter { cachedAge(it.key) == null }.take(200)
+                val todo = (strict + items.filter { cachedAge(it.key) == null }.take(150)).distinctBy { it.key }
+                for (e in strict) pendingStrict.remove(e.key)
+                val strictKeys = strict.mapTo(HashSet()) { it.key }
                 for (chunk in todo.chunked(4)) {
                     chunk.map { e ->
                         async { val a = ageByName(e.name, e is SeriesItem); cacheAge(e.key, a); a }
-                    }.forEachIndexed { _, d -> val a = d.await(); if (a != null && a > maxAge) hidden++ }
+                    }.forEachIndexed { i, d -> val a = d.await()
+                        if (a != null && a > maxAge && chunk[i].key !in strictKeys) hidden++
+                        if (a != null && a in 0..maxAge && chunk[i].key in strictKeys) hidden++ }
                 }
                 saveAges()
                 if (hidden > 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { agesVer++; Prefs.bump() }
@@ -341,15 +356,21 @@ object Catalog {
                 val chosen0 = e.key in ki || gk in inc
                 if (pick && !chosen0) return@filter false
                 if (!pick && !chosen0 && kind != Kind.LIVE && gk !in kg &&
-                    !(prof.auto && autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) }))
+                    !(prof.auto && autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) || KidsFilter.strictGroup(e.group, prof.age) }))
                     return@filter false
                 if (isAdultItem(e)) return@filter false
                 // סיווג גיל ידוע (TMDB) מעל גיל הפרופיל – לא מציגים בכלל
                 KidsFilter.cachedAge(e.key)?.let { a -> if (a > prof.age) return@filter false }
+                // קטגוריה רחבה (Disney+, אנימציה…) – רק אם הגיל אומת כמתאים; עד אז ממתין לבדיקה ברקע
+                if (!chosen0 && gk !in kg && KidsFilter.strictGroup(e.group, prof.age)) {
+                    val a = KidsFilter.cachedAge(e.key)
+                    if (a == null) { KidsFilter.pendingStrict[e.key] = e; return@filter false }
+                    if (a < 0) return@filter false
+                }
                 if (KidsFilter.blocked(e.name, prof.age)) return@filter false
                 if (lang && !KidsFilter.langOk(e)) return@filter false
                 val chosen = e.key in ki || gk in inc
-                val groupKids = autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) }
+                val groupKids = autoOk.getOrPut(e.group) { KidsFilter.matches(e.group, prof.age) || KidsFilter.topicMatch(prof.topics, e.group) || KidsFilter.strictGroup(e.group, prof.age) }
                 val nameKids = kind == Kind.LIVE && (KidsFilter.matches(e.name, prof.age) || KidsFilter.topicMatch(prof.topics, e.name))
                 if (pick) {
                     // רק קטגוריות שההורה בחר מהשרת, ובתוכן – סינון לפי גיל (בערוצים: רק ערוצי ילדים/נושאים)
