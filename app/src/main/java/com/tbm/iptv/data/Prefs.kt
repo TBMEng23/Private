@@ -547,14 +547,25 @@ object Prefs {
         setStr(pk("resume"), all.toString())
     }
 
-    fun recent(): List<Recent> {
+    fun recent(): List<Recent> = recentAll().filter { it.dur <= 0 || it.pos < it.dur * 0.95 }
+
+    /** "המשך צפייה": סרטים שלא הסתיימו + בכל סדרה רק הפרק האחרון שנצפה, ורק אם הוא לא הסתיים */
+    fun recentContinue(): List<Recent> {
+        val seen = HashSet<String>()
+        return recentAll().filter { r ->
+            if (r.item.kind == Kind.SERIES) { val n = r.item.seriesName ?: r.item.title; if (!seen.add(n)) return@filter false }
+            r.dur <= 0 || r.pos < r.dur * 0.95
+        }
+    }
+
+    /** כל מה שנצפה, כולל מה שהסתיים (לסדרות: הפרק האחרון שנצפה קובע) */
+    fun recentAll(): List<Recent> {
         val all = resumeObj()
         return all.keys().asSequence().mapNotNull { k ->
             val o = all.optJSONObject(k) ?: return@mapNotNull null
             val item = o.optJSONObject("item") ?: return@mapNotNull null
             Recent(PlayItem.fromJson(item), o.optLong("pos"), o.optLong("dur"), o.optLong("ts"))
-        }.filter { it.dur <= 0 || it.pos < it.dur * 0.95 }
-            .sortedByDescending { it.ts }.toList()
+        }.sortedByDescending { it.ts }.toList()
     }
     // ================= ניהול קבוצות: נעיצה וסדר =================
     fun pinnedGroups(kind: Kind): List<String> = runCatching {

@@ -299,7 +299,8 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
         val byKey = live0.associateBy { it.key }
         recentChKeys.mapNotNull { byKey[it] }
     }
-    val recent = remember(ver) { Prefs.recent() }
+    val recentAll = remember(ver) { Prefs.recentAll() }
+    val recent = remember(recentAll) { recentAll.filter { it.dur <= 0 || it.pos < it.dur * 0.95 } }
     val allowedKeys by bgState("h-allowed", movies, series, empty = emptySet<String>()) { (movies.map { it.key } + series.map { it.key }).toHashSet() }
     // "המשך צפייה" – אף פעם לא תוכן למבוגרים (גם כשהוא מוצג/פתוח בהגדרות)
     val adultKeys by bgState("h-adultk", content, recent, empty = emptySet<String>()) {
@@ -312,8 +313,10 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
     }
     val recentMovies = remember(recent, allowedKeys, adultKeys) { recent.filter { it.item.kind == Kind.MOVIE && it.item.key in allowedKeys &&
         it.item.key !in adultKeys && !Catalog.isAdultName(it.item.title) } }
-    val recentEps = remember(recent, adultSeries) { recent.filter { it.item.kind == Kind.SERIES && it.item.seriesName !in adultSeries &&
-        !Catalog.isAdultName(it.item.seriesName ?: it.item.title) }.distinctBy { it.item.seriesName } }
+    // סדרות: לפי הפרק האחרון שנצפה בכל סדרה. אם הוא הסתיים – הסדרה לא מוצגת (לא חוזרים לפרק ישן שנעצר לפני הסוף)
+    val recentEps = remember(recentAll, adultSeries) { recentAll.filter { it.item.kind == Kind.SERIES && it.item.seriesName !in adultSeries &&
+        !Catalog.isAdultName(it.item.seriesName ?: it.item.title) }.distinctBy { it.item.seriesName }
+        .filter { it.dur <= 0 || it.pos < it.dur * 0.95 } }
     val newMovies by bgState("h-newm", movies, empty = emptyList<Channel>()) { movies.filterIsInstance<Channel>().filter { it.added > 0 }.sortedByDescending { it.added }.asSequence().filter { isPreferred(it) && it.isFreshTitle() }.take(30).toList() }
     val newSeries by bgState("h-news", series, empty = emptyList<SeriesItem>()) { series.filterIsInstance<SeriesItem>().filter { it.added > 0 }.sortedByDescending { it.added }.asSequence().filter { isPreferred(it) }.take(30).toList() }
     // המדף: סדרות חדשות ועונות/פרקים חדשים (מה שהשתנה אצל הספק מאז הטעינה הקודמת)
@@ -522,7 +525,7 @@ private fun BrowseSection(kind: Kind, all: List<Entry>, ver: Int, nav: (Screen) 
     val favs = remember(ver) { Prefs.favs() }
     val favCount by bgState("favcount:${kind.name}", filtered, favs, empty = 0) { filtered.count { it.key in favs } }
     val hasNew by bgState("hasnew:${kind.name}", filtered, empty = false) { filtered.any { ((it as? Channel)?.added ?: (it as? SeriesItem)?.added ?: 0L) > 0L } }
-    val recentRaw = remember(ver) { if (kind == Kind.LIVE) emptyList() else Prefs.recent() }
+    val recentRaw = remember(ver) { if (kind == Kind.LIVE) emptyList() else Prefs.recentContinue() }
     val recentLive = remember(ver) { if (kind == Kind.LIVE) Prefs.recentChannels() else emptyList() }
     val recentKeys by bgState("rk:${kind.name}", filtered, recentRaw, recentLive, empty = emptyList<String>()) {
         when (kind) {
@@ -1909,7 +1912,7 @@ private fun KidsHome(content: Content, ver: Int, nav: (Screen) -> Unit) {
     // התרגום על המסך הראשי (לא מחוט רקע)
     val themeRows = remember(themeRaw) { themeRaw.map { L(it.first) to it.second } }
     val fresh by bgState("k-fresh", kMov, kSer, empty = emptyList<Entry>()) { (kMov + kSer).filter { it.addedAt() > 0 }.sortedByDescending { it.addedAt() }.asSequence().filter { it !is Channel || it.isFreshTitle() }.take(30).toList() }
-    val recentK = remember(ver) { Prefs.recent() }
+    val recentK = remember(ver) { Prefs.recentContinue() }
     val resume by bgState("k-resume", kMov, kSer, recentK, empty = emptyList<Entry>()) {
         val keys = recentK.map { it.item.key }.toSet()
         val names = recentK.mapNotNullTo(HashSet()) { it.item.seriesName }
