@@ -301,7 +301,7 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
     }
     val recentAll = remember(ver) { Prefs.recentAll() }
     val favsH = remember(ver) { Prefs.favs() }
-    val recent = remember(recentAll) { recentAll.filter { it.dur <= 0 || it.pos < it.dur * 0.95 } }
+    val recent = remember(recentAll) { recentAll.filter { !it.done } }
     val allowedKeys by bgState("h-allowed", movies, series, empty = emptySet<String>()) { (movies.map { it.key } + series.map { it.key }).toHashSet() }
     // "המשך צפייה" – אף פעם לא תוכן למבוגרים (גם כשהוא מוצג/פתוח בהגדרות)
     val adultKeys by bgState("h-adultk", content, recent, empty = emptySet<String>()) {
@@ -314,10 +314,23 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
     }
     val recentMovies = remember(recent, allowedKeys, adultKeys) { recent.filter { it.item.kind == Kind.MOVIE && it.item.key in allowedKeys &&
         it.item.key !in adultKeys && !Catalog.isAdultName(it.item.title) } }
-    // סדרות: לפי הפרק האחרון שנצפה בכל סדרה. אם הוא הסתיים – הסדרה לא מוצגת (לא חוזרים לפרק ישן שנעצר לפני הסוף)
-    val recentEps = remember(recentAll, adultSeries) { recentAll.filter { it.item.kind == Kind.SERIES && it.item.seriesName !in adultSeries &&
-        !Catalog.isAdultName(it.item.seriesName ?: it.item.title) }.distinctBy { it.item.seriesName }
-        .filter { it.dur <= 0 || it.pos < it.dur * 0.95 } }
+    // סדרות: לפי הפרק האחרון שנצפה בכל סדרה. לא הסתיים → ממשיכים אותו; הסתיים → "הפרק הבא" אם יש, אחרת הסדרה יוצאת מהשורה
+    val latestEps = remember(recentAll, adultSeries) { recentAll.filter { it.item.kind == Kind.SERIES && it.item.seriesName !in adultSeries &&
+        !Catalog.isAdultName(it.item.seriesName ?: it.item.title) }.distinctBy { it.item.seriesName }.take(15) }
+    val recentEps by androidx.compose.runtime.produceState(latestEps.filter { !it.done }.map { ContEp(it, null, null) }, latestEps, series) {
+        value = withContext(Dispatchers.IO) {
+            val p = Prefs.activePlaylist()
+            latestEps.mapNotNull { r ->
+                val s = series.firstOrNull { it.name == r.item.seriesName } as? SeriesItem
+                if (!r.done) return@mapNotNull ContEp(r, s, null)
+                if (s == null || p == null) return@mapNotNull null
+                val eps = runCatching { kotlinx.coroutines.runBlocking { Repo.episodes(p, s) } }.getOrNull().orEmpty()
+                val cs = r.item.season ?: 0; val ce = r.item.episode ?: 0
+                eps.filter { it.season > cs || (it.season == cs && it.episode > ce) }
+                    .minWithOrNull(compareBy<com.tbm.iptv.data.Episode>({ it.season }, { it.episode }))?.let { ContEp(r, s, it) }
+            }
+        }
+    }
     val newMovies by bgState("h-newm", movies, empty = emptyList<Channel>()) { movies.filterIsInstance<Channel>().filter { it.added > 0 }.sortedByDescending { it.added }.asSequence().filter { isPreferred(it) && it.isFreshTitle() }.take(30).toList() }
     val newSeries by bgState("h-news", series, empty = emptyList<SeriesItem>()) { series.filterIsInstance<SeriesItem>().filter { it.added > 0 }.sortedByDescending { it.added }.asSequence().filter { isPreferred(it) }.take(30).toList() }
     // המדף: סדרות חדשות ועונות/פרקים חדשים (מה שהשתנה אצל הספק מאז הטעינה הקודמת)
@@ -385,11 +398,13 @@ private fun HomeRows(content: Content, ver: Int, wide: Boolean, nav: (Screen) ->
         if (recentEps.isNotEmpty()) item {
             RowTitle(L("המשך צפייה – סדרות"))
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(recentEps) { r ->
-                    val s = series.firstOrNull { it.name == r.item.seriesName } as? SeriesItem
-                    Poster(r.item.seriesName ?: r.item.title, s?.logo ?: r.item.logo, s != null && s.key in favsH, r.pos.toFloat() / r.dur.coerceAtLeast(1),
-                        sub = "S%02dE%02d".format(r.item.season ?: 0, r.item.episode ?: 0),
-                        onLong = { Prefs.removeResume(r.item.key) }) {
+                items(recentEps) { c ->
+                    val r = c.r; val s = c.s
+                    val nx = c.next
+                    Poster(r.item.seriesName ?: r.item.title, s?.logo ?: r.item.logo, s != null && s.key in favsH,
+                        if (nx != null) null else r.pos.toFloat() / r.dur.coerceAtLeast(1),
+                        sub = if (nx != null) L("הפרק הבא") + " · S%02dE%02d".format(nx.season, nx.episode) else "S%02dE%02d".format(r.item.season ?: 0, r.item.episode ?: 0),
+                        onLong = { Prefs.removeSeriesResume(r.item.seriesName ?: ""); Prefs.bump() }) {
                         if (s != null) nav(Screen.Series(s)) else Launcher.play(ctx, listOf(r.item), 0)
                     }
                 }
@@ -1639,7 +1654,11 @@ private fun RowsView(
         }
         // בזמן חישוב (או כשהקטלוג עוד נבנה אחרי עדכון) – "טוען" ולא "אין פריטים"
         if (shownGroups.isEmpty()) item {
-            if (byGroup0 == null || (items.isEmpty() && groups.isNotEmpty())) Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.tbm.iptv.data.Catalog.ready.intValue
+            val err = com.tbm.iptv.data.Catalog.lastError?.takeIf { it.startsWith(kind.name) }
+            if (err != null && items.isEmpty()) Text(L("שגיאה בבניית הרשימה – צלם את המסך ושלח:") + "\n" + err,
+                Modifier.padding(24.dp), color = Color(0xFFFF8A80), fontSize = 12.sp)
+            else if (byGroup0 == null || items.isEmpty() || com.tbm.iptv.data.Catalog.busy(kind)) Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 Text(L("טוען…"), Modifier.padding(start = 10.dp))
             } else Text(L("אין פריטים"), Modifier.padding(24.dp))
@@ -2058,3 +2077,6 @@ fun dedupeTitles(l: List<Entry>): List<Entry> {
 
 /** צבע תג "מדובב" */
 val DubGreen = Color(0xFF2E9E4F)
+
+/** פריט ב"המשך צפייה – סדרות": הפרק האחרון שנצפה, ואם הסתיים – הפרק הבא */
+private data class ContEp(val r: Recent, val s: SeriesItem?, val next: com.tbm.iptv.data.Episode?)

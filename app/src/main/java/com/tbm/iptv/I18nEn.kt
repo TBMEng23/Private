@@ -331,6 +331,8 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "הפרק הבא" to "Next episode",
+        "שגיאה בבניית הרשימה – צלם את המסך ושלח:" to "Error building the list – screenshot and send:",
         "טוען…" to "Loading…",
         "אין תקציר מהספק או מ-TMDB לתוכן הזה" to "No synopsis from the provider or TMDB for this title",
         "📖 לתקציר הסרט באינטרנט" to "📖 Synopsis online",

@@ -263,6 +263,8 @@ object Catalog {
 
     /** מתעדכן כשחישוב ברקע הסתיים – המסכים מאזינים לו */
     val ready = androidx.compose.runtime.mutableIntStateOf(0)
+    /** השגיאה האחרונה בבניית רשימה (מוצגת במסך במקום "אין פריטים") */
+    @Volatile var lastError: String? = null
     private val EMPTY = View(emptyList(), emptyList(), emptySet())
     private val lastByKind = HashMap<String, View>()
     private val pending = HashSet<String>()
@@ -281,7 +283,9 @@ object Catalog {
         synchronized(cache) { cache[k] }?.let { v -> synchronized(lastByKind) { lastByKind[lk] = v }; return v }
         if (synchronized(pending) { pending.add(k) }) {
             Repo.scope.launch(buildDispatcher) {
-                runCatching { build(kind, all) }.onFailure { e -> com.tbm.iptv.CrashLog.saveIfNone(e, "catalog-${kind.name}") }
+                runCatching { build(kind, all); lastError = null }.onFailure { e ->
+                    lastError = "${kind.name}: ${e.javaClass.simpleName}: ${e.message?.take(160)} @ ${e.stackTrace.take(3).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }}"
+                    com.tbm.iptv.CrashLog.saveIfNone(e, "catalog-${kind.name}") }
                 Memo.flushAll()
                 synchronized(pending) { pending.remove(k) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ready.intValue = ready.intValue + 1 }

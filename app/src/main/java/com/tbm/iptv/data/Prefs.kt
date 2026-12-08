@@ -8,7 +8,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Recent(val item: PlayItem, val pos: Long, val dur: Long, val ts: Long)
+data class Recent(val item: PlayItem, val pos: Long, val dur: Long, val ts: Long) {
+    /** נצפה עד הסוף: 92% ומעלה, או בפרק/סרט ארוך – נשארו פחות מ-5 דקות (כתוביות סיום) */
+    val done: Boolean get() = dur > 0 && (pos >= dur * 0.92 || (dur >= 35 * 60_000L && dur - pos <= 5 * 60_000L))
+}
 
 /** רשומה בדוח הצפייה של פרופיל ילדים */
 data class WatchEntry(val title: String, val kind: String, val start: Long, val durSec: Long, val child: String)
@@ -547,14 +550,24 @@ object Prefs {
         setStr(pk("resume"), all.toString())
     }
 
-    fun recent(): List<Recent> = recentAll().filter { it.dur <= 0 || it.pos < it.dur * 0.95 }
+    fun recent(): List<Recent> = recentAll().filter { !it.done }
+
+    /** מוחק את כל הפרקים השמורים של סדרה (הוצאה מ"המשך צפייה") */
+    fun removeSeriesResume(seriesName: String) {
+        val all = resumeObj()
+        all.keys().asSequence().toList().forEach { k ->
+            val n = all.optJSONObject(k)?.optJSONObject("item")?.let { PlayItem.fromJson(it).seriesName }
+            if (n == seriesName) all.remove(k)
+        }
+        setStr(pk("resume"), all.toString())
+    }
 
     /** "המשך צפייה": סרטים שלא הסתיימו + בכל סדרה רק הפרק האחרון שנצפה, ורק אם הוא לא הסתיים */
     fun recentContinue(): List<Recent> {
         val seen = HashSet<String>()
         return recentAll().filter { r ->
             if (r.item.kind == Kind.SERIES) { val n = r.item.seriesName ?: r.item.title; if (!seen.add(n)) return@filter false }
-            r.dur <= 0 || r.pos < r.dur * 0.95
+            !r.done
         }
     }
 
