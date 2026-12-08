@@ -34,7 +34,8 @@ object Sources {
         return s.lowercase().replace(nonAlnum, "")
     }
 
-    private val dubRx = Regex("(?i)מדובב|דיבוב|עברית|(?<![a-z])heb(rew)?(?![a-z])|\\bil\\b|ישראל")
+    // רק מילים מפורשות של דיבוב. "IL" / "עברית" / "HEB" / "ישראל" אצל ספקים = בדרך כלל כתוביות עברית, לא דיבוב
+    private val dubRx = Regex("(?i)מדובב|דיבוב|(?<![a-z])dub(bed|bing)?(?![a-z])")
     /** מדובב / בעברית */
     fun hebDub(e: Entry): Boolean = (if (e.key.startsWith("plex:")) Plex.hebKnown(e.key) else null) ?: Memo.hebDub.bool(e.name + "\u0001" + e.group) { dubRx.containsMatchIn(e.name) || dubRx.containsMatchIn(e.group) }
 
