@@ -1,59 +1,59 @@
-
 /* =====================================================================
  * מבצעי מתנה בקנייה + באנרים (09.12.26, תמיר)
- * מעל 300 ₪ – צנצנת Maximus מתנה; מעל 250 ₪ – חטיף מתנה (חתול: פרמיו ליקוויד סטיקס, כלב: נובילוס).
- * הסכום נספר אחרי הנחות ולפני משלוח. מתנה אחת להזמנה. אין כפל מבצעים (עם קופון – בלי מתנה).
- * המתנה נרשמת בהזמנה כשורת "מתנה" ב-0 ₪ (fee) – החנות מצרפת את המוצר באריזה.
- * באנרים: shortcode [pp_promo_banners] בראש דף הבית. אין תאריך סיום (תמיר 09.12) – לכיבוי: לשנות את pp_promo_active ל-return false.
+ * מעל 300 ₪ – צנצנת Maximus מתנה (שורת "מתנה" ב-0 ₪, החנות מצרפת את הצנצנת באריזה).
+ * מעל 250 ₪ – חטיף לבחירה: הלקוח מוסיף לעגלה חטיף עם התגית gift-snack (נובילוס 80 גרם / פרמיו ליקוויד סטיקס),
+ *   וחטיף אחד מקבל זיכוי מלא אוטומטית (שורת זיכוי). 250 ₪ נספרים בלי החטיפים האלה, אחרי הנחות ולפני משלוח.
+ *   חטיף נוסף – בתשלום. להוספה/הסרה של חטיף מהמבצע: להוסיף/להסיר לו את התגית "חטיף מתנה במבצע 250".
+ * מתנה אחת להזמנה (מעל 300 – הצנצנת). אין כפל מבצעים: עם קופון – בלי מתנה (תמיר 09.12).
+ * באנרים: shortcode [pp_promo_banners] בדף הבית. אין תאריך סיום (תמיר 09.12) – לכיבוי: pp_promo_active ל-return false.
  * ===================================================================== */
 function pp_promo_active() {
 	$tz  = wp_timezone();
 	$now = new DateTime( 'now', $tz );
 	return $now >= new DateTime( '2026-12-09 00:00:00', $tz ); // בלי תאריך סיום – עד שתמיר יגיד (09.12)
 }
-function pp_promo_tiers() {
-	return array(
-		array( 'min' => 300, 'key' => 'jar',   'label' => 'צנצנת חטיפי Maximus לכלב 400 גרם' ),
-		array( 'min' => 250, 'key' => 'snack', 'label' => '' ), // נקבע לפי החיה בסל
-	);
+function pp_promo_is_gift_snack( $it ) {
+	$pid = ! empty( $it['product_id'] ) ? (int) $it['product_id'] : 0;
+	return $pid && has_term( 'gift-snack', 'product_tag', $pid );
 }
+// סכום העגלה בלי החטיפים שבמבצע (אחרי הנחות, לפני משלוח)
 function pp_promo_cart_amount( $cart ) {
-	return (float) $cart->get_cart_contents_total() + (float) $cart->get_cart_contents_tax();
-}
-function pp_promo_cart_pet( $cart ) {
-	$cats = 0; $dogs = 0;
+	$amt = (float) $cart->get_cart_contents_total() + (float) $cart->get_cart_contents_tax();
 	foreach ( $cart->get_cart() as $it ) {
-		$pid = ! empty( $it['product_id'] ) ? $it['product_id'] : 0;
-		if ( ! $pid ) { continue; }
-		$q = (int) $it['quantity'];
-		$terms = wp_get_post_terms( $pid, 'product_cat', array( 'fields' => 'ids' ) );
-		foreach ( (array) $terms as $t ) {
-			$anc = array_merge( array( (int) $t ), array_map( 'intval', get_ancestors( $t, 'product_cat' ) ) );
-			if ( in_array( 29, $anc, true ) ) { $cats += $q; break; }
-			if ( in_array( 16, $anc, true ) ) { $dogs += $q; break; }
+		if ( pp_promo_is_gift_snack( $it ) ) {
+			$amt -= (float) $it['line_total'] + (float) $it['line_tax'];
 		}
 	}
-	return $cats > $dogs ? 'cat' : 'dog';
+	return max( 0, $amt );
 }
-function pp_promo_gift_for_cart( $cart ) {
-	if ( ! pp_promo_active() || ! $cart || $cart->is_empty() ) { return null; }
-	if ( count( $cart->get_applied_coupons() ) ) { return null; }
-	$amt = pp_promo_cart_amount( $cart );
-	foreach ( pp_promo_tiers() as $t ) {
-		if ( $amt >= $t['min'] ) {
-			if ( 'snack' === $t['key'] ) {
-				$t['label'] = 'cat' === pp_promo_cart_pet( $cart ) ? 'חטיף פרמיו ליקוויד סטיקס לחתול' : 'חטיף נובילוס לכלב 80 גרם';
-			}
-			return $t;
+// החטיף הזול ביותר שבמבצע שיש בעגלה: array( שם, מחיר ליחידה )
+function pp_promo_snack_in_cart( $cart ) {
+	$best = null;
+	foreach ( $cart->get_cart() as $it ) {
+		$q = (int) $it['quantity'];
+		if ( $q < 1 || ! pp_promo_is_gift_snack( $it ) ) { continue; }
+		$unit = ( (float) $it['line_total'] + (float) $it['line_tax'] ) / $q;
+		if ( $unit > 0 && ( ! $best || $unit < $best[1] ) ) {
+			$best = array( $it['data']->get_name(), $unit );
 		}
 	}
-	return null;
+	return $best;
+}
+function pp_promo_snacks_url() {
+	$l = get_term_link( 'gift-snack', 'product_tag' );
+	return is_wp_error( $l ) ? home_url( '/shop/' ) : $l;
 }
 add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
 	if ( is_admin() && ! wp_doing_ajax() ) { return; }
-	$g = pp_promo_gift_for_cart( $cart );
-	if ( $g ) {
-		$cart->add_fee( '🎁 מתנה: ' . $g['label'], 0, false );
+	if ( ! pp_promo_active() || ! $cart || $cart->is_empty() || count( $cart->get_applied_coupons() ) ) { return; }
+	$amt = pp_promo_cart_amount( $cart );
+	if ( $amt >= 300 ) {
+		$cart->add_fee( '🎁 מתנה: צנצנת חטיפי Maximus לכלב 400 גרם', 0, false );
+	} elseif ( $amt >= 250 ) {
+		$s = pp_promo_snack_in_cart( $cart );
+		if ( $s ) {
+			$cart->add_fee( '🎁 חטיף מתנה: ' . $s[0], -1 * round( $s[1], 2 ), false );
+		}
 	}
 }, 20 );
 // הודעה בסל ובקופה: כמה חסר למתנה
@@ -64,16 +64,19 @@ function pp_promo_progress_notice() {
 		echo '<div class="pp-gift-bar"><span>🎁 מבצעי המתנה לא חלים יחד עם קופון הנחה (אין כפל מבצעים).</span></div>';
 		return;
 	}
-	$amt = pp_promo_cart_amount( $cart );
-	$fmt = function ( $n ) { return wc_price( ceil( $n ) ); };
+	$amt  = pp_promo_cart_amount( $cart );
+	$fmt  = function ( $n ) { return wc_price( ceil( $n ) ); };
+	$link = '<a href="' . esc_url( pp_promo_snacks_url() ) . '">חטיף נובילוס לכלב או פרמיו ליקוויד סטיקס לחתול</a>';
 	if ( $amt >= 300 ) {
 		$msg = 'מעולה! צנצנת חטיפי Maximus מתנה מצטרפת להזמנה שלכם 🎉';
 		$pct = 100;
 	} elseif ( $amt >= 250 ) {
-		$msg = 'חטיף מתנה כבר בסל 🎉 עוד ' . $fmt( 300 - $amt ) . ' ומקבלים במקומו צנצנת חטיפי Maximus';
+		$msg = pp_promo_snack_in_cart( $cart )
+			? 'החטיף שבחרתם קיבל זיכוי מלא 🎉 עוד ' . $fmt( 300 - $amt ) . ' ומקבלים במקומו צנצנת חטיפי Maximus'
+			: 'עברתם 250 ₪! הוסיפו לעגלה ' . $link . ' בטעם לבחירתכם, והוא יקבל זיכוי מלא 🎉';
 		$pct = $amt / 300 * 100;
 	} else {
-		$msg = 'עוד ' . $fmt( 250 - $amt ) . ' ומקבלים חטיף מתנה + משלוח חינם';
+		$msg = 'עוד ' . $fmt( 250 - $amt ) . ' (בלי החטיף) ומקבלים ' . $link . ' במתנה + משלוח חינם';
 		$pct = $amt / 250 * 100;
 	}
 	echo '<div class="pp-gift-bar"><span>' . wp_kses_post( $msg ) . '</span><i style="--p:' . esc_attr( round( $pct ) ) . '%"></i></div>';
@@ -93,7 +96,7 @@ add_shortcode( 'pp_promo_banners', function () {
 	$slides = array();
 	if ( pp_promo_active() ) {
 		$slides[] = '<section class="ppg a"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מתנה בקנייה · לזמן מוגבל</span><h3>מזמינים מעל 300 ₪?<br><b>צנצנת חטיפים עלינו!</b></h3><p class="sub">צנצנת חטיפי Maximus לכלב מצטרפת להזמנה שלכם, בלי תוספת תשלום. וכמובן גם משלוח חינם.</p><a class="cta" href="' . $shop . '">לחנות ←</a></div><div class="art"><div class="stamp"><div><span>מתנה</span></div></div><div class="card"><img src="' . esc_url( $u . '2026/12/7290006750037.png' ) . '" alt="צנצנת חטיפי Maximus לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · מתנה אחת להזמנה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
-		$slides[] = '<section class="ppg b"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">רק עכשיו</span><h3>עוברים את 250 ₪,<br><b>מקבלים חטיף מתנה</b></h3><p class="sub">ליקוויד סטיקס לחתול או חטיף נובילוס לכלב, לפי מה שיש לכם בבית. ומעל 250 ₪ גם המשלוח עלינו.</p><a class="cta" href="' . $shop . '">לקנות עכשיו ←</a></div><div class="art"><div class="stamp"><div><span>מתנה</span></div></div><div class="card two"><img src="' . esc_url( $u . '2026/12/7290020160133-cut.png' ) . '" alt="פרמיו ליקוויד סטיקס לחתול" loading="lazy"><img src="' . esc_url( $u . '2026/12/p2245-cut.png' ) . '" alt="נובילוס חטיף לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · חטיף אחד להזמנה, לפי סוג החיה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
+		$slides[] = '<section class="ppg b"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">רק עכשיו</span><h3>עוברים את 250 ₪,<br><b>מקבלים חטיף מתנה</b></h3><p class="sub">ליקוויד סטיקס לחתול או חטיף נובילוס לכלב, לפי מה שיש לכם בבית. טעם לפי בחירתכם: תוסיפו לעגלה, וכשהעגלה תעבור 250 ₪ תקבלו זיכוי על החטיף אוטומטית.</p><a class="cta" href="' . esc_url( pp_promo_snacks_url() ) . '">לחטיפים במבצע ←</a></div><div class="art"><div class="stamp"><div><span>מתנה</span></div></div><div class="card two"><img src="' . esc_url( $u . '2026/12/7290018516058-cut.png' ) . '" alt="פרמיו ליקוויד סטיקס לחתול" loading="lazy"><img src="' . esc_url( $u . '2026/12/p2245-cut.png' ) . '" alt="נובילוס חטיף לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · זיכוי על חטיף אחד בהזמנה, חטיף נוסף בתשלום · 250 ₪ נספרים בלי החטיף, אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
 	}
 	{ // מועדון – לכולם, כמו החלון הקופץ
 		$slides[] = '<section class="ppg c"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מועדון הלקוחות</span><h3>מצטרפים למועדון,<br><b>מקבלים 10% הנחה</b></h3><p class="sub">על הרכישה הראשונה באתר. ההרשמה בחינם, וגם צוברים נקודות על כל קנייה.</p><a class="cta" href="#club" onclick="if(window.ppClubOpen){ppClubOpen();return false;}">להצטרפות ←</a></div><div class="art"><div class="big">10<small>%</small></div></div><p class="fine">ההנחה לשימוש חד־פעמי, לא כולל מוצרים במבצע.</p></section>';
