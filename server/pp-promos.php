@@ -1,5 +1,3 @@
-<?php
-// מקטע "מבצעי מתנה בקנייה + באנרים" – מודבק בסוף pp-store-ui.php
 
 /* =====================================================================
  * מבצעי מתנה בקנייה + באנרים (09.12.26, תמיר)
@@ -94,8 +92,8 @@ add_shortcode( 'pp_promo_banners', function () {
 	$shop = esc_url( home_url( '/shop/' ) );
 	$slides = array();
 	if ( pp_promo_active() ) {
-		$slides[] = '<section class="ppg a"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מתנה בקנייה · לזמן מוגבל</span><h3>מזמינים מעל 300 ₪?<br><b>צנצנת חטיפים עלינו!</b></h3><p class="sub">צנצנת חטיפי Maximus לכלב מצטרפת להזמנה שלכם, בלי תוספת תשלום. וכמובן גם משלוח חינם.</p><a class="cta" href="' . $shop . '">לחנות ←</a></div><div class="art"><div class="stamp"><div><span>0 ₪</span>במתנה</div></div><div class="card"><img src="' . esc_url( $u . '2026/11/ppn-max-duck-dumbbell.jpg' ) . '" alt="צנצנת חטיפי Maximus לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · מתנה אחת להזמנה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
-		$slides[] = '<section class="ppg b"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">רק עכשיו</span><h3>עוברים את 250 ₪,<br><b>מקבלים חטיף מתנה</b></h3><p class="sub">ליקוויד סטיקס לחתול או חטיף נובילוס לכלב, לפי מה שיש לכם בבית. ומעל 250 ₪ גם המשלוח עלינו.</p><a class="cta" href="' . $shop . '">לקנות עכשיו ←</a></div><div class="art"><div class="stamp"><div><span dir="ltr">+1</span>חטיף</div></div><div class="card two"><img src="' . esc_url( $u . '2026/12/7290020160133.webp' ) . '" alt="פרמיו ליקוויד סטיקס לחתול" loading="lazy"><img src="' . esc_url( $u . '2026/12/D7A1D795D7A9D799-D7A1D79CD79ED795D79F.jpg' ) . '" alt="נובילוס חטיף לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · חטיף אחד להזמנה, לפי סוג החיה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
+		$slides[] = '<section class="ppg a"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מתנה בקנייה · לזמן מוגבל</span><h3>מזמינים מעל 300 ₪?<br><b>צנצנת חטיפים עלינו!</b></h3><p class="sub">צנצנת חטיפי Maximus לכלב מצטרפת להזמנה שלכם, בלי תוספת תשלום. וכמובן גם משלוח חינם.</p><a class="cta" href="' . $shop . '">לחנות ←</a></div><div class="art"><div class="stamp"><div><span>0 ₪</span>במתנה</div></div><div class="card"><img src="' . esc_url( $u . '2026/12/7290006750037.png' ) . '" alt="צנצנת חטיפי Maximus לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · מתנה אחת להזמנה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
+		$slides[] = '<section class="ppg b"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">רק עכשיו</span><h3>עוברים את 250 ₪,<br><b>מקבלים חטיף מתנה</b></h3><p class="sub">ליקוויד סטיקס לחתול או חטיף נובילוס לכלב, לפי מה שיש לכם בבית. ומעל 250 ₪ גם המשלוח עלינו.</p><a class="cta" href="' . $shop . '">לקנות עכשיו ←</a></div><div class="art"><div class="stamp"><div><span dir="ltr">+1</span>חטיף</div></div><div class="card two"><img src="' . esc_url( $u . '2026/12/7290020160133-cut.png' ) . '" alt="פרמיו ליקוויד סטיקס לחתול" loading="lazy"><img src="' . esc_url( $u . '2026/12/p2245-cut.png' ) . '" alt="נובילוס חטיף לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · חטיף אחד להזמנה, לפי סוג החיה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
 	}
 	{ // מועדון – לכולם, כמו החלון הקופץ
 		$slides[] = '<section class="ppg c"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מועדון הלקוחות</span><h3>מצטרפים למועדון,<br><b>מקבלים 10% הנחה</b></h3><p class="sub">על הרכישה הראשונה באתר. ההרשמה בחינם, וגם צוברים נקודות על כל קנייה.</p><a class="cta" href="#club" onclick="if(window.ppClubOpen){ppClubOpen();return false;}">להצטרפות ←</a></div><div class="art"><div class="big">10<small>%</small></div></div><p class="fine">ההנחה לשימוש חד־פעמי, לא כולל מוצרים במבצע.</p></section>';
@@ -125,8 +123,8 @@ add_shortcode( 'pp_promo_banners', function () {
 .ppg .cta:hover{background:#f4c430;color:#141414!important}
 .ppg .fine{grid-column:1/-1;font-size:13px;opacity:.85;margin:4px 0 0;border-top:1px solid rgba(255,255,255,.25);padding-top:10px;color:#fff}
 .ppg .art{position:relative;display:grid;place-items:center}
-.ppg .card{background:#fff;border-radius:22px;padding:18px;box-shadow:0 18px 30px rgba(0,0,0,.28);transform:rotate(-3deg);max-width:320px;width:100%;display:flex;gap:10px;justify-content:center}
-.ppg .card img{display:block;width:100%;height:240px;object-fit:contain;min-width:0}
+.ppg .card{background:none;padding:0;max-width:320px;width:100%;display:flex;gap:14px;justify-content:center;align-items:flex-end}
+.ppg .card img{display:block;width:100%;height:250px;object-fit:contain;min-width:0;filter:drop-shadow(0 14px 16px rgba(0,0,0,.35))}
 .ppg .card.two img{width:50%}
 .ppg .stamp{position:absolute;z-index:2;top:2%;inset-inline-start:2%;width:96px;height:96px;border-radius:50%;background:#141414;color:#fff;display:grid;place-items:center;text-align:center;font:900 15px/1.05 Rubik,Assistant,sans-serif;transform:rotate(-10deg);border:3px dashed #f4c430}
 .ppg .stamp span{display:block;font-size:30px;color:#f4c430}
@@ -141,7 +139,7 @@ add_shortcode( 'pp_promo_banners', function () {
 .ppg .big small{font-size:.45em;color:#f4c430}
 @container (max-width:700px){
  .ppg{grid-template-columns:1fr;text-align:center;gap:6px}
- .ppg .art{order:-1}.ppg .card{max-width:230px;padding:12px}.ppg .card img{height:150px}.ppg .big{font-size:96px}
+ .ppg .art{order:-1}.ppg .card{max-width:230px}.ppg .card img{height:150px}.ppg.b .card{padding-inline-start:44px;box-sizing:border-box;max-width:250px}.ppg .big{font-size:96px}
  .ppg h3{font-size:30px}.ppg .sub{font-size:16px;margin:0 auto 14px}.ppg .tag{font-size:13px}
  .ppg .stamp{width:70px;height:70px;font-size:12px}.ppg .stamp span{font-size:20px}
  .ppg .logo{display:none}.ppg .card img{height:130px}.ppg .fine{font-size:12px}
