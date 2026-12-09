@@ -103,7 +103,7 @@ add_shortcode( 'pp_promo_banners', function () {
 	foreach ( $slides as $i => $s ) { $dots .= '<button type="button" aria-label="באנר ' . ( $i + 1 ) . '"' . ( 0 === $i ? ' class="on"' : '' ) . '></button>'; }
 	ob_start(); ?>
 <style>
-.ppp{max-width:880px;margin:0 auto 22px;position:relative}
+.ppp{max-width:1290px;margin:0 auto 22px;position:relative}
 .ppp .trk{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:18px;gap:0}
 .ppp .trk::-webkit-scrollbar{display:none}
 .ppp .sl{flex:0 0 100%;scroll-snap-align:start;container-type:inline-size;min-width:0}
