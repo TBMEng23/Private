@@ -974,7 +974,7 @@ private fun RecordDialog(a: PlayerActivity) {
                         Text(L("ללא הגבלה – עד שאעצור"))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.OutlinedTextField(
+                        com.tbm.iptv.ui.OutlinedTextField(
                             custom, { v -> custom = v.filter { it.isDigit() }.take(4) }, singleLine = true,
                             label = { Text(L("עוד X דקות מעכשיו")) }, modifier = Modifier.weight(1f),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -1097,7 +1097,7 @@ private fun SubtitleDialog(a: PlayerActivity) {
                     var manual by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(a.currentQueryTitle()) }
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
+                            com.tbm.iptv.ui.OutlinedTextField(
                                 manual, { manual = it }, singleLine = true, modifier = Modifier.weight(1f),
                                 label = { Text(L("שם לחיפוש (אפשר שם מקורי או tt1234567)")) },
                             )
