@@ -602,6 +602,7 @@ function pp_app_barcode( $r ) {
 		$out[ $k ] = array( 'id' => $pid, 'vid' => $isv ? (int) $x->ID : 0, 'name' => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ), 'vname' => $vn, 'status' => get_post_status( $pid ), 'by' => ( '_sku' === $x->meta_key ? 'sku' : 'gtin' ) );
 	}
 	$out = array_values( $out );
+	if ( ! $out && ! empty( $r['scan'] ) && empty( $r['_rt'] ) && pp_scan_restore_trash( $c, $t ) ) { $r['_rt'] = 1; return pp_app_barcode( $r ); }
 	if ( ! empty( $r['scan'] ) ) { foreach ( $out as $o ) { pp_scan_mark( $o['id'], $o['vid'] ); } }
 	pp_scan_log_add( $c, count( $out ) );
 	if ( ! $out && preg_match( '/^\d{8,14}$/', $c ) ) { pp_scan_q_set( $c, array() ); }

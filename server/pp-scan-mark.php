@@ -104,3 +104,26 @@ add_action( 'pre_get_posts', function ( $q ) {
 	$mq[] = array( 'key' => '_pp_scanned', 'compare' => '1' === $_GET['pp_scanned'] ? 'EXISTS' : 'NOT EXISTS' );
 	$q->set( 'meta_query', $mq );
 } );
+
+/* סריקה מהמלאי של ברקוד שנמצא רק בפח: המוצר חוזר מהפח (תמיר 11.12 – "תמיד תבדוק גם בפח"). מפורסם רק אם יש לו תמונה. */
+function pp_scan_restore_trash( $c, $t ) {
+	global $wpdb;
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT p.ID, p.post_type, p.post_parent FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ('_global_unique_id','_sku') AND m.meta_value <> '' AND ( m.meta_value = %s OR TRIM(LEADING '0' FROM m.meta_value) = %s ) AND p.post_type IN ('product','product_variation') LIMIT 5",
+		$c,
+		$t
+	) );
+	foreach ( $rows as $x ) {
+		$pid = 'product_variation' === $x->post_type ? (int) $x->post_parent : (int) $x->ID;
+		if ( 'trash' !== get_post_status( $pid ) ) { continue; }
+		wp_untrash_post( $pid );
+		if ( 'product_variation' === $x->post_type && 'trash' === get_post_status( (int) $x->ID ) ) { wp_untrash_post( (int) $x->ID ); }
+		$p = wc_get_product( $pid );
+		if ( ! $p ) { continue; }
+		$p->set_status( $p->get_image_id() ? 'publish' : 'draft' );
+		$p->save();
+		pp_act( $pid, $p->get_name(), 'הוחזר מהפח בסריקת ברקוד ' . $c . ( $p->get_image_id() ? ' (פורסם בחנות)' : ' (במחסן – אין תמונה)' ) );
+		return true;
+	}
+	return false;
+}
