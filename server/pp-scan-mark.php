@@ -28,8 +28,11 @@ function pp_scan_meta_hook( $mid, $oid, $key, $val ) {
 	if ( ! isset( $q[ $val ] ) ) { return; }
 	$post = get_post( $oid );
 	if ( ! $post ) { return; }
-	if ( 'product_variation' === $post->post_type ) { pp_scan_mark( (int) $post->post_parent, (int) $oid ); }
-	elseif ( 'product' === $post->post_type ) { pp_scan_mark( (int) $oid ); }
+	$qt = isset( $q[ $val ]['t'] ) ? (string) $q[ $val ]['t'] : '';
+	$qu = isset( $q[ $val ]['u'] ) ? (string) $q[ $val ]['u'] : '';
+	if ( 'מערכת' === $qu ) { return; }
+	if ( 'product_variation' === $post->post_type ) { pp_scan_mark( (int) $post->post_parent, (int) $oid, $qt, $qu ); }
+	elseif ( 'product' === $post->post_type ) { pp_scan_mark( (int) $oid, 0, $qt, $qu ); }
 }
 add_action( 'added_post_meta', 'pp_scan_meta_hook', 10, 4 );
 add_action( 'updated_post_meta', 'pp_scan_meta_hook', 10, 4 );
