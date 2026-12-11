@@ -98,6 +98,34 @@ add_shortcode( 'pp_promo_banners', function () {
 		$slides[] = '<section class="ppg a"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מתנה בקנייה · לזמן מוגבל</span><h3>מזמינים מעל 300 ₪?<br><b>צנצנת חטיפים עלינו!</b></h3><p class="sub">צנצנת חטיפי Maximus לכלב מצטרפת להזמנה שלכם, בלי תוספת תשלום. וכמובן גם משלוח חינם.</p><a class="cta" href="' . $shop . '">לחנות ←</a></div><div class="art"><div class="stamp"><div><span>מתנה</span></div></div><div class="card"><img src="' . esc_url( $u . '2026/12/7290006750037.png' ) . '" alt="צנצנת חטיפי Maximus לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · מתנה אחת להזמנה · הסכום נספר אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
 		$slides[] = '<section class="ppg b"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">רק עכשיו</span><h3>עוברים את 250 ₪,<br><b>מקבלים חטיף מתנה</b></h3><p class="sub">ליקוויד סטיקס לחתול או חטיף נובילוס לכלב, לפי מה שיש לכם בבית. טעם לפי בחירתכם: תוסיפו לעגלה, וכשהעגלה תעבור 250 ₪ תקבלו זיכוי על החטיף אוטומטית.</p><a class="cta" href="' . esc_url( pp_promo_snacks_url() ) . '">לחטיפים במבצע ←</a></div><div class="art"><div class="stamp"><div><span>מתנה</span></div></div><div class="card two"><img src="' . esc_url( $u . '2026/12/7290018516058-cut.png' ) . '" alt="פרמיו ליקוויד סטיקס לחתול" loading="lazy"><img src="' . esc_url( $u . '2026/12/p2245-cut.png' ) . '" alt="נובילוס חטיף לכלב" loading="lazy"></div></div><p class="fine">עד גמר המלאי · בהזמנות באתר בלבד · זיכוי על חטיף אחד בהזמנה, חטיף נוסף בתשלום · 250 ₪ נספרים בלי החטיף, אחרי הנחות ולפני דמי משלוח · אין כפל מבצעים.</p></section>';
 	}
+	// מבצעים חמים: כל מוצר שמופיע בדף /sales/ (אותה רשימה כמו [sale_products]) נכנס לקרוסלה אוטומטית (תמיר 11.12)
+	if ( function_exists( 'wc_get_product_ids_on_sale' ) ) {
+		$sale_ids = array_slice( array_reverse( wc_get_product_ids_on_sale() ), 0, 60 );
+		$seen     = array();
+		foreach ( $sale_ids as $sid ) {
+			$sp = wc_get_product( $sid );
+			if ( ! $sp ) { continue; }
+			if ( $sp->get_parent_id() ) { $sp = wc_get_product( $sp->get_parent_id() ); }
+			if ( ! $sp || isset( $seen[ $sp->get_id() ] ) || 'publish' !== $sp->get_status() || ! $sp->is_visible() || ! $sp->is_on_sale() ) { continue; }
+			$seen[ $sp->get_id() ] = 1;
+			if ( $sp->is_type( 'variable' ) ) {
+				$reg = (float) $sp->get_variation_regular_price( 'min' );
+				$now = (float) $sp->get_variation_sale_price( 'min' );
+			} else {
+				$reg = (float) $sp->get_regular_price();
+				$now = (float) $sp->get_sale_price();
+			}
+			if ( $now <= 0 ) { $now = (float) $sp->get_price(); }
+			$fmt  = function ( $v ) { return ( floor( $v ) == $v ? number_format( $v, 0 ) : number_format( $v, 2 ) ) . ' ₪'; };
+			$save = ( $reg > $now && $now > 0 ) ? '<span class="save">חוסכים ' . $fmt( $reg - $now ) . ' (' . round( ( $reg - $now ) / $reg * 100 ) . '%)</span>' : '';
+			$to   = $sp->get_date_on_sale_to();
+			if ( ! $to && $sp->is_type( 'variable' ) ) { foreach ( $sp->get_children() as $cid ) { $cv = wc_get_product( $cid ); if ( $cv && $cv->get_date_on_sale_to() ) { $to = $cv->get_date_on_sale_to(); break; } } }
+			$fine = ( $to ? 'המבצע בתוקף עד ' . $to->date_i18n( 'd.m' ) . ' או ' : '' ) . 'עד גמר המלאי · בהזמנות באתר בלבד.';
+			$img  = $sp->get_image_id() ? wp_get_attachment_image_url( $sp->get_image_id(), 'woocommerce_single' ) : '';
+			$link = esc_url( get_permalink( $sp->get_id() ) );
+			$slides[] = '<section class="ppg d"><div class="paws"></div><div class="txt"><span class="tag">מבצעים חמים 🔥</span><h3>' . esc_html( wp_strip_all_tags( $sp->get_name() ) ) . '</h3><p class="pr"><b>' . $fmt( $now ) . '</b>' . $save . '</p><a class="cta" href="' . $link . '">למבצע ←</a></div><div class="art">' . ( $img ? '<a class="card" href="' . $link . '"><img src="' . esc_url( $img ) . '" alt="' . esc_attr( $sp->get_name() ) . '" loading="lazy"></a>' : '' ) . '</div><p class="fine">' . esc_html( $fine ) . '</p></section>';
+		}
+	}
 	{ // מועדון – לכולם, כמו החלון הקופץ
 		$slides[] = '<section class="ppg c"><div class="paws"></div><div class="txt"><span class="logo"><img src="' . esc_url( $logo ) . '" alt="Pet Products"></span><br><span class="tag">מועדון הלקוחות</span><h3>מצטרפים למועדון,<br><b>מקבלים 10% הנחה</b></h3><p class="sub">על הרכישה הראשונה באתר. ההרשמה בחינם, וגם צוברים נקודות על כל קנייה.</p><a class="cta" href="#club" onclick="if(window.ppClubOpen){ppClubOpen();return false;}">להצטרפות ←</a></div><div class="art"><div class="big">10<small>%</small></div></div><p class="fine">ההנחה לשימוש חד־פעמי, לא כולל מוצרים במבצע.</p></section>';
 	}
@@ -152,6 +180,18 @@ add_shortcode( 'pp_promo_banners', function () {
  .ppg .stamp{width:62px;height:62px;font-size:11px}.ppg .stamp span{font-size:18px}
  .ppg .logo{display:none}.ppg .card img{height:110px}.ppg .fine{font-size:12px}
 }
+.ppg.d{background:#eef6f2;color:#0e4329;border:2px solid #1d815d}
+.ppg.d::before{background:radial-gradient(closest-side,#d3ebdf 0,transparent 100%)}
+.ppg.d .paws{filter:invert(1);opacity:.05}
+.ppg.d .tag{background:#e8336d;color:#fff}
+.ppg.d h3{color:#0e4329;font-size:clamp(19px,1.9vw,24px);line-height:1.25;margin-bottom:8px}
+.ppg.d .pr{margin:0 0 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ppg.d .pr b{font:900 clamp(30px,3vw,40px)/1 Rubik,Assistant,sans-serif;color:#1d815d}
+.ppg.d .save{background:#e8336d;color:#fff;font:800 14px/1 Assistant,sans-serif;padding:6px 10px;border-radius:999px}
+.ppg.d .cta{background:#1d815d;color:#fff!important}
+.ppg.d .fine{color:#0e4329;border-top-color:rgba(14,67,41,.2)}
+.ppg.d .card img{height:220px;filter:none;mix-blend-mode:multiply}
+@container (max-width:700px){.ppg.d .card img{height:170px}.ppg.d h3{font-size:19px}.ppg.d .pr{justify-content:center}}
 @media (prefers-reduced-motion:reduce){.ppp .trk{scroll-behavior:auto}}
 </style>
 <div class="ppp" dir="rtl"><div class="trk"><?php foreach ( $slides as $s ) { echo '<div class="sl">' . $s . '</div>'; } ?></div><?php if ( count( $slides ) > 1 ) { echo '<div class="dots">' . $dots . '</div>'; } ?></div>
