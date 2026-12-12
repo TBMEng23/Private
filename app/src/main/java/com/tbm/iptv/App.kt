@@ -15,6 +15,17 @@ class App : Application(), coil.ImageLoaderFactory {
                 "memo=${runCatching { com.tbm.iptv.data.Memo.total() }.getOrNull()} img=${runCatching { coil.Coil.imageLoader(this).memoryCache?.size?.div(1024) }.getOrNull()}K"
         }
         Prefs.init(this)
+        // סופרים מסכים פתוחים – עדכון ברקע מותקן רק כשלא משתמשים באפליקציה (גם לא בנגן)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) { com.tbm.iptv.data.Updater.visible++ }
+            override fun onActivityStopped(a: android.app.Activity) { com.tbm.iptv.data.Updater.visible = (com.tbm.iptv.data.Updater.visible - 1).coerceAtLeast(0) }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+        com.tbm.iptv.data.UpdateJob.schedule(this)
         Perf.seedIfRequested()
         Perf.startMonitor()
         I18n.init()

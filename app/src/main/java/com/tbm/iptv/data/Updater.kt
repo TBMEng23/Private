@@ -149,6 +149,14 @@ object Updater {
         if (!configured || !auto) return
         // בלי הגבלת זמן: נבדק בכל פתיחה / חזרה לאפליקציה (בקשה קטנה של קובץ הגרסה).
         // חריג יחיד: ה-APK בענן עוד לא התעדכן – ממתינים ~15 דק' כדי לא להוריד 26MB שוב ושוב
+        // עדכון שכבר הורד ברקע – מתקינים מיד (בלי לחכות להורדה)
+        if (readyCode(ctx) > 0 && !busy) {
+            status = L("מעדכן…")
+            Prefs.setStrQuiet("upd_ready", "")
+            installingInBackground = false
+            runCatching { install(ctx.applicationContext, apkFile(ctx)) }.onFailure { systemInstall(ctx) }
+            return
+        }
         val wait = Prefs.str("upd_wait").toLongOrNull() ?: 0L
         if (System.currentTimeMillis() < wait) return
         check(ctx, false) { info ->
@@ -163,9 +171,32 @@ object Updater {
     }
 
     /** מוריד ומתקין דרך PackageInstaller – עדכון עצמי בלי אישור באנדרואיד 12+ */
-    fun downloadAndInstall(ctx: Context, silent: Boolean = false) {
+    /** כמה מסכים של האפליקציה פתוחים כרגע (0 = לא משתמשים בה → מותר להתקין ברקע) */
+    @Volatile var visible = 0
+
+    /** בדיקה ברקע (פעם בכמה שעות, כשלא משתמשים באפליקציה): מוריד מראש; באנדרואיד 12+ גם מתקין בשקט.
+     *  במכשירים ישנים (כמו הסטרימר) – הקובץ נשמר, ובפתיחה הבאה מסך ההתקנה עולה מיד בלי לחכות להורדה */
+    fun backgroundCheck(ctx: Context, done: () -> Unit) {
+        if (!configured || !auto || visible > 0) { done(); return }
+        val wait = Prefs.str("upd_wait").toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() < wait) { done(); return }
+        check(ctx, false) { info ->
+            if (info == null || Prefs.str("upd_fail").toLongOrNull() == info.code || readyCode(ctx) == info.code) { done(); return@check }
+            downloadAndInstall(ctx, silent = true, background = true, onDone = done)
+        }
+    }
+
+    /** גרסה שכבר הורדה ברקע ומחכה להתקנה (0 = אין) */
+    fun readyCode(ctx: Context): Long {
+        val c = Prefs.str("upd_ready").toLongOrNull() ?: return 0L
+        val f = apkFile(ctx)
+        return if (c > currentCode(ctx) && f.exists() && f.length() > 0) c else 0L
+    }
+
+    fun downloadAndInstall(ctx: Context, silent: Boolean = false, background: Boolean = false, onDone: (() -> Unit)? = null) {
         val app = ctx.applicationContext
         if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+            if (background) { onDone?.invoke(); return }
             if (silent) { needsTap = true; status = L("גרסה {0} זמינה – לחץ עדכן", available?.name ?: ""); return }
             status = L("אשר התקנה ממקור זה ואז לחץ שוב \"עדכן\"")
             runCatching {
@@ -174,8 +205,8 @@ object Updater {
             }
             return
         }
-        if (busy) return
-        busy = true; progress = 0f; status = L("מוריד עדכון…")
+        if (busy) { onDone?.invoke(); return }
+        busy = true; progress = 0f; if (!background) status = L("מוריד עדכון…")
         scope.launch {
             try {
                 val dir = File(app.cacheDir, "updates").apply { mkdirs() }
@@ -222,17 +253,26 @@ object Updater {
                     Prefs.setStrQuiet("upd_wait", (System.currentTimeMillis() + 15 * 60_000L).toString())
                     throw IOException(L("קובץ העדכון עדיין לא התעדכן בענן – ננסה שוב מאוחר יותר"))
                 }
-                status = L("מתקין…")
+                // ברקע: במכשיר שדורש אישור (אנדרואיד 11 ומטה), או אם בינתיים פתחו את האפליקציה – רק שומרים את הקובץ
+                if (background && (Build.VERSION.SDK_INT < 31 || visible > 0)) {
+                    Prefs.setStrQuiet("upd_ready", fileCode.toString())
+                    return@launch
+                }
+                if (!background) status = L("מתקין…")
                 Prefs.setStrQuiet("upd_fail", (available?.code ?: 0L).toString())   // יימחק אם ההתקנה תצליח (גרסה חדשה)
+                installingInBackground = background
+                if (background) Prefs.setStrQuiet("upd_ready", fileCode.toString())
                 try { install(app, f) } catch (e: Exception) {
-                    if (!systemInstall(app)) throw e
+                    if (background || !systemInstall(app)) throw e
                 }
             } catch (e: Exception) {
-                status = L("העדכון נכשל: {0}", e.message ?: e.javaClass.simpleName)
-                if (silent) needsTap = true
-            } finally { busy = false; progress = -1f }
+                if (!background) status = L("העדכון נכשל: {0}", e.message ?: e.javaClass.simpleName)
+                if (silent && !background) needsTap = true
+            } finally { busy = false; progress = -1f; onDone?.invoke() }
         }
     }
+
+    @Volatile var installingInBackground = false
 
     private fun apkFile(ctx: Context) = File(File(ctx.cacheDir, "updates"), "TBMPlayer-update.apk")
 
@@ -276,6 +316,8 @@ class UpdateReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999)) {
             android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // התקנה ברקע שבכל זאת דורשת אישור – לא קופצים מעל מה שרואים; יותקן בפתיחה הבאה
+                if (Updater.installingInBackground || Updater.visible == 0) return
                 @Suppress("DEPRECATION")
                 val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     else intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -291,6 +333,7 @@ class UpdateReceiver : android.content.BroadcastReceiver() {
                 Updater.failed(ctx, L("העדכון לא תואם לגרסה המותקנת (חתימה שונה) – יש להסיר את האפליקציה ולהתקין מחדש. {0}", msg))
             }
             else -> {
+                if (Updater.installingInBackground || Updater.visible == 0) return
                 // HyperOS ואחרים חוסמים התקנה דרך session – עוברים למסך ההתקנה הרגיל של המערכת
                 val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
                 if (!Updater.systemInstall(ctx)) Updater.failed(ctx, L("העדכון נכשל: {0}", msg))
@@ -327,6 +370,28 @@ class UpdatedReceiver : android.content.BroadcastReceiver() {
         const val UPDATED_ID = 7702
         fun clear(ctx: Context) = runCatching {
             ctx.getSystemService(android.app.NotificationManager::class.java).cancel(UPDATED_ID)
+        }
+    }
+}
+
+/** משימת רקע של המערכת: פעם בכמה שעות, עם רשת, בודקת ומורידה עדכון כשלא משתמשים באפליקציה */
+class UpdateJob : android.app.job.JobService() {
+    override fun onStartJob(params: android.app.job.JobParameters): Boolean {
+        Updater.backgroundCheck(applicationContext) { runCatching { jobFinished(params, false) } }
+        return true
+    }
+    override fun onStopJob(params: android.app.job.JobParameters) = false
+
+    companion object {
+        private const val ID = 7702
+        fun schedule(ctx: Context) = runCatching {
+            val js = ctx.getSystemService(android.app.job.JobScheduler::class.java) ?: return@runCatching
+            if (js.getPendingJob(ID) != null) return@runCatching
+            js.schedule(android.app.job.JobInfo.Builder(ID, android.content.ComponentName(ctx, UpdateJob::class.java))
+                .setPeriodic(4 * 60 * 60_000L)
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_UNMETERED)
+                .setPersisted(true)
+                .build())
         }
     }
 }
