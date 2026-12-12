@@ -45,6 +45,15 @@ object Plex {
     /** באילו פרופילים מוצג Plex (ברירת מחדל – בכולם) */
     fun forProfile(pid: String = Prefs.profileId): Boolean = pid !in Prefs.stringSet("plex_off")
     fun setForProfile(pid: String, on: Boolean) = Prefs.toggleIn("plex_off", pid, !on)
+
+    /** ספריות Plex שמוסתרות בפרופיל מסוים (שם הקטגוריה "Plex · …") */
+    fun libsOff(pid: String = Prefs.profileId): Set<String> = Prefs.stringSet("plex_libs_off_$pid")
+    fun setLib(pid: String, group: String, on: Boolean) = Prefs.toggleIn("plex_libs_off_$pid", group, !on)
+    /** כל הספריות שנטענו מהשרת (לבחירה בהגדרות) */
+    fun libraries(): List<String> = runCatching {
+        val (m, s) = cached() ?: return emptyList()
+        (m.map { it.group } + s.map { it.group }).distinct().sorted()
+    }.getOrDefault(emptyList())
     var enabled: Boolean
         get() = Prefs.bool("plex_on", true)
         set(v) = Prefs.setBool("plex_on", v)

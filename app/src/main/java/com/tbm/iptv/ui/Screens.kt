@@ -968,9 +968,22 @@ private fun PlexPage() {
                 SwitchRow(L("הצג את ספריות Plex בסרטים ובסדרות"), px.enabled) { px.enabled = it; reload() }
                 if (px.enabled) {
                     Text(L("באילו פרופילים להציג את Plex:"), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                    val libs = remember(Prefs.version.intValue) { px.libraries() }
                     Prefs.profiles().forEach { pr ->
                         SwitchRow((if (pr.avatar.isNotBlank()) pr.avatar + " " else "") + pr.name + (if (pr.kids) L(" · ילדים") else ""),
                             px.forProfile(pr.id)) { px.setForProfile(pr.id, it) }
+                        // אילו ספריות להציג בפרופיל הזה (למשל בפרופיל הראשי רק סרטים וסדרות, בלי ספריות הילדים)
+                        if (px.forProfile(pr.id) && libs.size > 1) {
+                            val off = px.libsOff(pr.id)
+                            Column(Modifier.padding(start = 24.dp)) {
+                                libs.forEach { g ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Checkbox(checked = g !in off, onCheckedChange = { px.setLib(pr.id, g, it) })
+                                        Text(g.removePrefix("Plex · "), fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Text(L("הספריות מופיעות כקטגוריות \"Plex · …\". סרט שקיים גם בספק ה-IPTV יופיע ב\"מקורות\". מה שצופים כאן מסומן כנצפה גם ב-Plex."),

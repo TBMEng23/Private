@@ -342,9 +342,11 @@ object Catalog {
             val ageIn = k in prof.ageInside
             val lang = k in prof.langOnly
             val plexHere = Plex.forProfile(prof.id)
+            val plexLibOff = Plex.libsOff(prof.id)
             base = all.filter { e ->
                 val gk = "$k|${e.group}"
                 if (e.key in itemExc || gk in exc) return@filter false
+                if (e.group in plexLibOff) return@filter false
                 // Plex: אם ההורה הפעיל אותו לפרופיל הזה – כל התוכן שלו מוצג (חוץ ממה שסווג מעל הגיל).
                 // חייב להיבדק לפני הסינון לפי שם קטגוריה: "Plex · סרטים" הוא לא שם של קטגוריית ילדים, וכל התוכן נזרק
                 if (e.group.startsWith("Plex · ")) {
@@ -391,10 +393,11 @@ object Catalog {
             val adultMode = Prefs.adultMode
             val ok = HashMap<String, Boolean>()
             val plexHere = Plex.forProfile()
+            val plexLibOff = Plex.libsOff()
             val adultOff = adultHidden()
             val filtered0 = all.filter { e ->
                 e.key !in hiddenItems && ok.getOrPut(e.group) {
-                    (plexHere || !e.group.startsWith("Plex · ")) &&
+                    (!e.group.startsWith("Plex · ") || (plexHere && e.group !in plexLibOff)) &&
                     "${kind.name}|${e.group}" !in hidden &&
                         (allowed.isEmpty() || e.group.startsWith("Plex · ") || Countries.of(e.group) in allowed) &&
                         !(adultOff && isAdult(e.group))
