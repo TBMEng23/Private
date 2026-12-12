@@ -961,7 +961,7 @@ private fun KidsExtraPage(pid: String) {
 @Composable
 private fun NewsPage() {
     com.tbm.iptv.data.Changelog.all.forEach { v ->
-        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Card {
             Column(Modifier.padding(12.dp)) {
                 Text(L("גרסה {0}", v.name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 v.items.forEach { Text(it, fontSize = 14.sp, modifier = Modifier.padding(top = 3.dp)) }
