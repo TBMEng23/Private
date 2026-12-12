@@ -1345,8 +1345,10 @@ fun SearchInput(q: String, placeholder: String = L("חפש ערוץ, סרט, ס�
 @Composable
 private fun HebKeyboard(q: String, onChange: (String) -> Unit) {
     var heb by rememberSaveable { mutableStateOf(!com.tbm.iptv.I18n.isEn) }
+    var sym by rememberSaveable { mutableStateOf(false) }
     // מקלדת טלוויזיה בסגנון המתחרים: פאנל ברוחב מלא, מקשים גדולים ואחידים ברשת של 10 עמודות, מיקוד לבן בולט
-    val rows = if (heb) listOf("1234567890", "/'קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ")
+    val rows = if (sym) listOf("1234567890", "-.,:;!?&'\"", "()/@#+_*%$", "=<>[]~^\\|")
+        else if (heb) listOf("1234567890", "/'קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ")
         else listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
     @Composable
     fun RowScope.Key(w: Float = 1f, label: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
@@ -1381,8 +1383,9 @@ private fun HebKeyboard(q: String, onChange: (String) -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth()) {
-                Key(2f, label = if (heb) "EN" else "עב") { heb = !heb }
-                Key(4f, icon = Icons.Filled.SpaceBar, desc = L("רווח")) { onChange("$q ") }
+                Key(2f, label = if (heb) "EN" else "עב") { heb = !heb; sym = false }
+                Key(1.5f, label = if (!sym) "?#" else if (heb) "אב" else "abc") { sym = !sym }
+                Key(2.5f, icon = Icons.Filled.SpaceBar, desc = L("רווח")) { onChange("$q ") }
                 Key(2f, icon = Icons.AutoMirrored.Filled.Backspace, desc = "⌫") { if (q.isNotEmpty()) onChange(q.dropLast(1)) }
                 Key(2f, label = L("נקה")) { onChange("") }
             }
