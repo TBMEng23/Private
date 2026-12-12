@@ -41,6 +41,13 @@ object PlayerFactory {
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            // Plex: קפיצה לאמצע קובץ גדול (או חיבור מחוץ לבית) – השרת יכול לענות לאט; זמן המתנה ארוך יותר
+            .addInterceptor { ch ->
+                val r = ch.request()
+                if (r.url.encodedPath.startsWith("/library/parts/"))
+                    ch.withReadTimeout(60, java.util.concurrent.TimeUnit.SECONDS).withConnectTimeout(20, java.util.concurrent.TimeUnit.SECONDS).proceed(r)
+                else ch.proceed(r)
+            }
             .build()
         val http = OkHttpDataSource.Factory(streamClient).setUserAgent(Prefs.userAgent)
         // DefaultDataSource: קבצים מקומיים (הקלטות, כתוביות) + http דרך OkHttp

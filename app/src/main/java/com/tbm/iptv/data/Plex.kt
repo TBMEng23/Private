@@ -143,6 +143,15 @@ object Plex {
         throw IOException(L("השרת לא זמין כרגע"))
     }
 
+    /** כתובת קובץ Plex עם הכתובת העדכנית של השרת (בבית / מחוץ לבית) – הקישור שנשמר בספרייה יכול להיות ישן */
+    fun fixUrl(u: String): String {
+        if (!connected || uri.isBlank()) return u
+        val i = u.indexOf("/library/parts/"); if (i < 0) return u
+        return uri + u.substring(i).substringBefore("?X-Plex-Token") + "?X-Plex-Token=" + srvToken
+    }
+    /** מחפש מחדש כתובת שעונה (נקרא כשהניגון מ-Plex נקטע) */
+    fun refreshServer(): Boolean = runCatching { findServer(); true }.getOrDefault(false)
+
     fun disconnect() {
         token = ""; uri = ""; srvToken = ""; serverName = ""; status = ""
     }

@@ -331,6 +331,7 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "מתחבר מחדש לשרת Plex…" to "Reconnecting to the Plex server…",
         "מדלג על קטע שלא נטען ({0} שנ')…" to "Skipping a part that won't load ({0}s)…",
         "החיבור לשרת של הספק נותק שוב ושוב – נסה שוב, או בחר מקור אחר לסרט" to "The provider keeps dropping the connection – try again, or pick another source",
         "ילדה" to "Girl",
