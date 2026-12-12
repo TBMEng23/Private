@@ -28,6 +28,7 @@ object Azure {
         Speaker.MAN -> Triple(MALE, 0, 0)
         Speaker.WOMAN -> Triple(FEMALE, 0, 0)
         Speaker.CHILD -> Triple(FEMALE, 28, 6)
+        Speaker.BOY -> Triple(MALE, 38, 6)
         Speaker.OLD_MAN -> Triple(MALE, -10, -12)
         Speaker.OLD_WOMAN -> Triple(FEMALE, -7, -14)
         Speaker.NARRATOR -> Triple(MALE, 0, 0)

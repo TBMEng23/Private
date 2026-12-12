@@ -1779,7 +1779,8 @@ fun AzureSettings() {
         listOf(
             Triple(com.tbm.iptv.player.Speaker.MAN, L("גבר"), L("אני הולך הביתה, נתראה מחר.")),
             Triple(com.tbm.iptv.player.Speaker.WOMAN, L("אישה"), L("אני הולכת הביתה, נתראה מחר.")),
-            Triple(com.tbm.iptv.player.Speaker.CHILD, L("ילד"), L("אמא, אפשר עוד גלידה?")),
+            Triple(com.tbm.iptv.player.Speaker.BOY, L("ילד"), L("אמא, אפשר עוד גלידה?")),
+            Triple(com.tbm.iptv.player.Speaker.CHILD, L("ילדה"), L("אבא, תקנה לי בובה?")),
             Triple(com.tbm.iptv.player.Speaker.OLD_WOMAN, L("סבתא"), L("בוא, חמוד, סבתא הכינה לך עוגה.")),
             Triple(com.tbm.iptv.player.Speaker.OLD_MAN, L("סבא"), L("כשאני הייתי בגילך, הלכנו ברגל.")),
         ).forEach { (sp, label, text) ->

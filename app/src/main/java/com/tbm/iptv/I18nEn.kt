@@ -331,6 +331,7 @@ object I18nEn {
         "🔒 נעל בקוד" to "🔒 Lock with PIN",
         "🔓 בטל נעילה" to "🔓 Unlock",
         "🔔 תזכורת" to "🔔 Reminder",
+        "ילדה" to "Girl",
         "מעדכן…" to "Updating…",
         "הפרק הבא" to "Next episode",
         "שגיאה בבניית הרשימה – צלם את המסך ושלח:" to "Error building the list – screenshot and send:",

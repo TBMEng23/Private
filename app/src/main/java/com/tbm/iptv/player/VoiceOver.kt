@@ -33,7 +33,9 @@ object VoiceCfg {
 enum class Speaker(val pitch: Float, val rate: Float) {
     NARRATOR(1.0f, 1.0f), MAN(0.82f, 0.98f), WOMAN(1.18f, 1.0f), CHILD(1.55f, 1.08f),
     // מבוגרים (סבא / סבתא): קול נמוך ואיטי יותר מגבר/אישה רגילים
-    OLD_MAN(0.70f, 0.88f), OLD_WOMAN(0.98f, 0.88f)
+    OLD_MAN(0.70f, 0.88f), OLD_WOMAN(0.98f, 0.88f),
+    // ילד (בן) – קול גברי בגובה של ילד; CHILD נשאר לילדה / ילד שמינו לא ידוע
+    BOY(1.35f, 1.06f)
 }
 
 /** זיהוי מגדר הדובר מתוך הדקדוק העברי ("אני הולכת" / "אני הולך", "אני בטוחה" / "אני בטוח") */
@@ -41,8 +43,13 @@ object HebGender {
     private val neutralH = setOf("רוצה", "רואה", "עושה", "קונה", "שותה", "בוכה", "עונה", "נראה", "מנסה", "מקווה", "מצפה",
         "מודה", "נהנה", "שונה", "מסכים", "פה", "כאן", "שם", "זה", "זאת", "לה", "לו", "בה", "מה", "מתה")
     private val skip = setOf("לא", "כבר", "עוד", "גם", "רק", "פשוט", "באמת", "ממש", "בכלל", "עדיין", "כן", "די", "כל", "כך", "מאוד", "נורא")
-    private val femOnly = setOf("יכולה", "צריכה", "חייבת", "מוכנה", "בטוחה", "עייפה", "שמחה", "מצטערת", "אחראית", "לבד")
-    private val femVerbsPast = Regex("(?:^|\\s)(?:אני\\s+)?(?:\\S+)תי\\s+(?:לבד|מוכנה|בטוחה)")
+    // מילים שקיימות רק בנקבה (פעלי ל"ה בהווה כמו מחכה/עולה/בונה זהים בזכר ובנקבה – לא נספרים)
+    private val femOnly = setOf("יכולה", "צריכה", "חייבת", "מוכנה", "בטוחה", "עייפה", "שמחה", "מצטערת", "אחראית", "רעבה", "צמאה",
+        "עסוקה", "מאוהבת", "נשואה", "גרושה", "בהריון", "אמא", "ילדה", "אישה", "בחורה", "חכמה", "מאושרת", "מבולבלת", "מפחדת",
+        "מסוגלת", "רגילה")
+    private val mascOnly = setOf("יכול", "צריך", "חייב", "מוכן", "בטוח", "עייף", "שמח", "מצטער", "אחראי", "רעב", "צמא", "עסוק",
+        "מאוהב", "נשוי", "גרוש", "אבא", "ילד", "בחור", "גבר", "חכם", "מאושר", "מבולבל", "מפחד", "מסוגל", "רגיל")
+    private val femVerbsPast = Regex("(?:^|\\s)(?:אני\\s+)?(?:\\S+)תי\\s+(?:מוכנה|בטוחה|עייפה|רעבה|עסוקה)")
 
     /** +1 אישה, -1 גבר, 0 לא ידוע */
     fun detect(text: String): Int {
@@ -56,10 +63,14 @@ object HebGender {
             if (w.length < 3) continue
             when {
                 w in femOnly -> score += 2
+                w in mascOnly -> score -= 2
                 w in neutralH -> {}
-                w.endsWith("ת") && !w.endsWith("ות") -> score += 1
-                w.endsWith("ה") -> score += 1
-                w.startsWith("מ") || w.length >= 4 -> score -= 1
+                // הווה נקבה: הולכת, יודעת, אוהבת (לא -ות של רבים)
+                w.endsWith("ת") && !w.endsWith("ות") && w.length >= 4 -> score += 1
+                // -ה לבד לא מעיד על מין (מחכה / עולה / בונה זהים בזכר ובנקבה)
+                w.endsWith("ה") -> {}
+                w.startsWith("מ") && w.length >= 4 -> score -= 1
+                w.length >= 4 && (w.startsWith("הו") || w.startsWith("יו") || w.startsWith("או")) -> score -= 1   // הולך / יודע / אוהב
             }
         }
         if (femVerbsPast.containsMatchIn(text)) score += 1
@@ -123,7 +134,7 @@ class VoiceOver(
     }
 
     private fun voiceFor(s: Speaker): Voice? {
-        val name = when (s) { Speaker.MAN, Speaker.OLD_MAN -> VoiceCfg.maleVoice; Speaker.WOMAN, Speaker.CHILD, Speaker.OLD_WOMAN -> VoiceCfg.femaleVoice; else -> "" }
+        val name = when (s) { Speaker.MAN, Speaker.OLD_MAN, Speaker.BOY -> VoiceCfg.maleVoice; Speaker.WOMAN, Speaker.CHILD, Speaker.OLD_WOMAN -> VoiceCfg.femaleVoice; else -> "" }
         return voices.firstOrNull { it.name == name } ?: voices.firstOrNull { !it.isNetworkConnectionRequired } ?: voices.firstOrNull()
     }
 
@@ -388,13 +399,15 @@ class VoiceOver(
     /** סיווג לפי גובה הקול שנשמע עכשיו בסרט – רק כשהוא ברור (באזור האפור מחזיר null ושומרים על הדובר הקודם) */
     private fun pitchSpeaker(sinceMs: Long): Speaker? {
         val hz = AudioTap.pitchSince(sinceMs, 6) ?: return null
-        return when { hz < 150f -> Speaker.MAN; hz in 190f..270f -> Speaker.WOMAN; hz > 305f -> Speaker.CHILD; else -> null }
+        // קול גבוה מאוד יכול להיות גם גבר צועק – לא מסיקים ממנו "ילד" (ילדים מזוהים מניתוח הדמויות)
+        return when { hz < 150f -> Speaker.MAN; hz in 190f..270f -> Speaker.WOMAN; else -> null }
     }
 
     /** דמות שזוהתה בניתוח העלילה → סוג קול */
     private fun charSpeaker(ci: Int): Speaker {
         val ch = Characters.current?.chars?.getOrNull(ci) ?: return Speaker.NARRATOR
         return when {
+            ch.age == "child" && ch.gender < 0 -> Speaker.BOY
             ch.age == "child" -> Speaker.CHILD
             ch.age == "old" && ch.gender > 0 -> Speaker.OLD_WOMAN
             ch.age == "old" && ch.gender < 0 -> Speaker.OLD_MAN
@@ -438,8 +451,9 @@ class VoiceOver(
         val g = HebGender.detect(text)
         val sp = when {
             g > 0 -> if (cur[slot] == Speaker.CHILD) Speaker.CHILD else Speaker.WOMAN
-            g < 0 -> Speaker.MAN
-            slot == 1 -> when (cur[0]) { Speaker.MAN -> Speaker.WOMAN; Speaker.WOMAN, Speaker.CHILD -> Speaker.MAN; else -> if (cur[1] == Speaker.NARRATOR) Speaker.WOMAN else cur[1] }
+            g < 0 -> if (cur[slot] == Speaker.BOY) Speaker.BOY else Speaker.MAN
+            // דובר שני בדיאלוג: לא מניחים מין הפוך (שני גברים מדברים הרבה) – לפי הקול שנשמע, אחרת הקודם שלו, אחרת גבר
+            slot == 1 -> heard ?: if (cur[1] == Speaker.NARRATOR) Speaker.MAN else cur[1]
             heard != null && heard != cur[slot] -> heard
             cont -> cur[slot]
             heard != null -> heard
@@ -462,7 +476,7 @@ class VoiceOver(
                 if (text.isBlank()) continue
                 val ci = who?.let { it.getOrNull(i) ?: it[0] } ?: -1
                 val sp = if (ci >= 0) charSpeaker(ci) else decide(text, i.coerceAtMost(1), if (i == 0) heard else null, cont)
-                val role = when (sp) { Speaker.MAN -> "man"; Speaker.WOMAN -> "woman"; Speaker.CHILD -> "child"; Speaker.OLD_MAN -> "old_man"; Speaker.OLD_WOMAN -> "old_woman"; else -> "narrator" }
+                val role = when (sp) { Speaker.MAN -> "man"; Speaker.WOMAN -> "woman"; Speaker.CHILD -> "child"; Speaker.BOY -> "child"; Speaker.OLD_MAN -> "old_man"; Speaker.OLD_WOMAN -> "old_woman"; else -> "narrator" }
                 val vid = (if (ci >= 0) charVoice(ci) else "").ifBlank { Eleven.voiceFor(role) }.ifBlank { Eleven.voiceFor("narrator") }
                 if (vid.isBlank()) { fallbackDevice(text, sp); continue }
                 val f = try {
