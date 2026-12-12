@@ -614,7 +614,7 @@ class PlayerActivity : FragmentActivity() {
             retry++
             ui.errorActions = false; ui.error = L("מתחבר מחדש לשרת Plex…")
             lifecycleScope.launch {
-                val nu = withContext(kotlinx.coroutines.Dispatchers.IO) { com.tbm.iptv.data.Plex.refreshServer(); com.tbm.iptv.data.Plex.fixUrl(item.url) }
+                val nu = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.tbm.iptv.data.Plex.refreshServer(); com.tbm.iptv.data.Plex.fixUrl(item.url) }
                 val it2 = item.copy(url = nu); current = it2; ui.item = it2
                 player.setMediaItem(PlayerFactory.mediaItem(nu, it2.title))
                 if (lastGoodPos > 0) player.seekTo(lastGoodPos)
