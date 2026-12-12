@@ -259,7 +259,7 @@ object Catalog {
         val k = keyOf(kind, all)
         synchronized(cache) { cache[k] }?.let { return it }
         // זיכרון קבוע במכשיר: אם התוכן וההגדרות לא השתנו מאז הפעם הקודמת – לא מסננים מחדש את כל הקטלוג
-        val dsig = DiskCache.sigOf(all) * 31 + "${Prefs.catalogSig()}|${KidsFilter.agesVer}|${Parental.unlocked}|${Prefs.profileId}".hashCode()
+        val dsig = DiskCache.sigOf(all) * 31 + "${Prefs.catalogSig()}|${KidsFilter.agesVer}|${Parental.unlocked}|${Prefs.profileId}|abc1".hashCode()
         val dname = "cat_${kind.name}_${Prefs.profileId}_${Parental.unlocked}"
         DiskCache.loadView(dname, dsig, all)?.let { (items, groups, locked) ->
             val v = View(items, groups, locked)
@@ -428,16 +428,25 @@ object Catalog {
         return if (renames.isEmpty()) sorted else sorted.map { rename(it, renames) }
     }
 
-    /** קבוצות נעוצות קודם, אחר כך סדר ידני, אחר כך הסדר המקורי */
+    /** מפתח מיון לפי א-ב: בלי קידומות כמו "EN - " / "4K-" / "IL:", אנגלית (A-Z) ואחריה עברית */
+    fun abcKey(g: String): String {
+        val t = g.trim().replace(Regex("^(?i)(\\d+k|uhd|fhd|hd|en|il|us|uk|vod|\\|)\\s*[-:|]\\s*"), "")
+            .trimStart { !it.isLetterOrDigit() }.lowercase()
+        val c = t.firstOrNull() ?: return "~"
+        return (if (c in 'a'..'z' || c.isDigit()) "0" else if (c in '\u05D0'..'\u05EA') "1" else "2") + t
+    }
+
+    /** קבוצות נעוצות קודם, אחר כך סדר ידני; השאר – בפרופיל רגיל לפי א-ב, בפרופיל ילדים לפי סדר הספק */
     fun orderGroups(kind: Kind, groups: List<String>): List<String> {
         val pinned = Prefs.pinnedGroups(kind)
         val custom = Prefs.groupOrder(kind)
-        if (pinned.isEmpty() && custom.isEmpty()) return groups
+        val abc = !Prefs.isKids && kind != Kind.LIVE
+        if (pinned.isEmpty() && custom.isEmpty() && !abc) return groups
         val pi = HashMap<String, Int>(); pinned.forEachIndexed { i, g -> pi[g] = i }
         val ci = HashMap<String, Int>(); custom.forEachIndexed { i, g -> ci[g] = i }
         return groups.withIndex().sortedWith(
             compareBy<IndexedValue<String>>({ pi[it.value] ?: Int.MAX_VALUE },
-                { ci[it.value] ?: Int.MAX_VALUE }, { it.index })
+                { ci[it.value] ?: Int.MAX_VALUE }, { if (abc) abcKey(it.value) else "" }, { it.index })
         ).map { it.value }
     }
 

@@ -1625,12 +1625,14 @@ private fun RowsView(
         pref.filter { it.addedAt() > 0 }.sortedByDescending { it.addedAt() }.asSequence().filter { it.isNewTitle() }.take(40).toList() }
     // שורה לכל פלטפורמה (Netflix, Prime, Disney+…) לפי מה שהספק מסמן
     val platformRows by bgState("platforms:$k", pref, empty = emptyList<Pair<String, List<Entry>>>()) {
-        if (kind == Kind.LIVE) emptyList() else com.tbm.iptv.data.DiskCache.loadRows("plat_${k}_$profK", diskSig(pref), pref) ?: run {
+        if (kind == Kind.LIVE) emptyList() else (com.tbm.iptv.data.DiskCache.loadRows("plat_${k}_$profK", diskSig(pref), pref) ?: run {
             val g = pref.groupBy { com.tbm.iptv.data.Platforms.detect(it) }
-            com.tbm.iptv.data.Platforms.all.mapNotNull { p ->
+            // בפרופיל רגיל – הפלטפורמות לפי א-ב (Amazon, Apple, Disney, Netflix…)
+            val ps = if (Prefs.isKids) com.tbm.iptv.data.Platforms.all else com.tbm.iptv.data.Platforms.all.sortedBy { it.name.lowercase() }
+            ps.mapNotNull { p ->
                 g[p]?.takeIf { it.size >= 6 }?.let { l -> L("ב-{0}", p.name) to l.sortedByDescending { it.addedAt() }.take(40) }
             }.also { com.tbm.iptv.data.DiskCache.saveRows("plat_${k}_$profK", diskSig(pref), it) }
-        }
+        }).let { rows -> if (Prefs.isKids) rows else rows.sortedBy { it.first.removePrefix(L("ב-{0}", "")).lowercase() } }
     }
     val topRated by bgState("toprated:$k", pref, empty = emptyList<Entry>()) { pref.filter { it.rating() >= 7.5f }.sortedByDescending { it.rating() }.take(40) }
     // רק כשמפת ההמשך-צפייה משתנה (לא בכל שינוי הגדרה), וברקע
