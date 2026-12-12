@@ -132,6 +132,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.automirrored.filled.Backspace
 
 enum class Section(private val he: String, val icon: ImageVector) {
     HOME("בית", Icons.Filled.Home),
@@ -1338,26 +1345,46 @@ fun SearchInput(q: String, placeholder: String = L("חפש ערוץ, סרט, ס�
 @Composable
 private fun HebKeyboard(q: String, onChange: (String) -> Unit) {
     var heb by rememberSaveable { mutableStateOf(!com.tbm.iptv.I18n.isEn) }
-    // פריסת מקלדת סטנדרטית (QWERTY / עברית תקנית על אותם מקשים), תמיד משמאל לימין, קטנה – כדי שהתוצאות ייראו
+    // מקלדת טלוויזיה בסגנון המתחרים: פאנל ברוחב מלא, מקשים גדולים ואחידים ברשת של 10 עמודות, מיקוד לבן בולט
     val rows = if (heb) listOf("1234567890", "/'קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ")
         else listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
     @Composable
-    fun Key(label: String, w: Float = 1f, onClick: () -> Unit) {
-        Box(Modifier.padding(1.5.dp).height(30.dp).width((30 * w).dp)) {
-            FocusItem(Modifier.fillMaxSize(), onClick = onClick) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(5.dp)),
-                    contentAlignment = Alignment.Center) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-            }
+    fun RowScope.Key(w: Float = 1f, label: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+                     desc: String = label ?: "", onClick: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        val sc by animateFloatAsState(if (focused) 1.08f else 1f, label = "keyScale")
+        Box(
+            Modifier.weight(w).padding(3.dp).height(48.dp)
+                .graphicsLayer { scaleX = sc; scaleY = sc }
+                .background(if (focused) Color.White else Color.White.copy(alpha = 0.09f), RoundedCornerShape(10.dp))
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            val fg = if (focused) Color.Black else Color.White
+            if (icon != null) Icon(icon, desc, tint = fg, modifier = Modifier.size(24.dp))
+            else Text(label ?: "", color = fg, fontSize = if ((label ?: "").length > 2) 16.sp else 21.sp, fontWeight = FontWeight.Bold)
         }
     }
     com.tbm.iptv.ui.Ltr {
-        Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            rows.forEach { r -> Row { r.forEach { ch -> Key(ch.toString()) { onChange(q + ch) } } } }
-            Row {
-                Key(if (heb) "EN" else "עב", 1.4f) { heb = !heb }
-                Key(L("רווח"), 4.2f) { onChange("$q ") }
-                Key("⌫", 1.4f) { if (q.isNotEmpty()) onChange(q.dropLast(1)) }
-                Key(L("נקה"), 1.6f) { onChange("") }
+        Column(
+            Modifier.fillMaxWidth().padding(top = 10.dp)
+                .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp)).padding(6.dp)
+        ) {
+            rows.forEach { r ->
+                Row(Modifier.fillMaxWidth()) {
+                    // שורה קצרה – ממורכזת על אותה רשת, כך שכל המקשים באותו גודל
+                    val pad = (10 - r.length) / 2f
+                    if (pad > 0f) Spacer(Modifier.weight(pad))
+                    r.forEach { ch -> Key(label = ch.toString()) { onChange(q + ch) } }
+                    if (pad > 0f) Spacer(Modifier.weight(pad))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Key(2f, label = if (heb) "EN" else "עב") { heb = !heb }
+                Key(4f, icon = Icons.Filled.SpaceBar, desc = L("רווח")) { onChange("$q ") }
+                Key(2f, icon = Icons.AutoMirrored.Filled.Backspace, desc = "⌫") { if (q.isNotEmpty()) onChange(q.dropLast(1)) }
+                Key(2f, label = L("נקה")) { onChange("") }
             }
         }
     }
