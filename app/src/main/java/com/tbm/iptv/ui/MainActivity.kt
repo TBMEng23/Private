@@ -1,5 +1,7 @@
 package com.tbm.iptv.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.widthIn
 import com.tbm.iptv.L
 
 import android.Manifest
@@ -276,6 +278,7 @@ fun AppRoot() {
         PinDialog()
         ExpiryDialog()
         UpdateDialog()
+        WhatsNewDialog()
         CrashReport()
     }
 }
@@ -367,6 +370,42 @@ private fun MiniPlayer(modifier: Modifier, w: androidx.compose.ui.unit.Dp, h: an
                 }
                 androidx.compose.material3.Text(PlayerHolder.miniTitle, color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
                     maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp))
+            }
+        }
+    }
+}
+
+/** "מה חדש" – פעם אחת אחרי עדכון: מה נוסף/השתפר/תוקן מאז הגרסה הקודמת שהייתה מותקנת */
+@Composable
+private fun WhatsNewDialog() {
+    val ctx = LocalContext.current
+    val cur = androidx.compose.runtime.remember { com.tbm.iptv.appVersion(ctx).substringBefore(' ').trim() }
+    var vers by androidx.compose.runtime.remember {
+        val seen = Prefs.str("seen_ver")
+        Prefs.setStrQuiet("seen_ver", cur)
+        val all = com.tbm.iptv.data.Changelog.all
+        // התקנה חדשה (לא ראה גרסה קודמת) – לא מציגים
+        val idx = all.indexOfFirst { it.name == seen }
+        androidx.compose.runtime.mutableStateOf(if (seen.isBlank() || seen == cur) emptyList() else if (idx < 0) all.take(5) else all.take(idx))
+    }
+    if (vers.isEmpty()) return
+    androidx.compose.ui.window.Dialog(onDismissRequest = { vers = emptyList() }) {
+        androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(18.dp).widthIn(max = 520.dp)) {
+                androidx.compose.material3.Text(L("מה חדש ב-TBM Player"), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp))
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 10.dp)) {
+                    vers.forEach { v ->
+                        androidx.compose.material3.Text(L("גרסה {0}", v.name), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                        v.items.forEach { androidx.compose.material3.Text(it, modifier = Modifier.padding(start = 6.dp, top = 2.dp)) }
+                    }
+                }
+                val fr = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                androidx.compose.material3.Button(onClick = { vers = emptyList() }, modifier = Modifier.align(Alignment.End).focusRequester(fr)) {
+                    androidx.compose.material3.Text(L("הבנתי"))
+                }
+                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
             }
         }
     }

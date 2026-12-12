@@ -360,7 +360,7 @@ fun SettingsScreen(page: String, nav: (Screen) -> Unit, onBack: () -> Unit) {
     Prefs.version.intValue
     val title = when (page) {
         "epg" -> L("נתוני EPG"); "subs" -> L("שמע וכתוביות"); "player" -> L("אפשרויות נגן"); "parental" -> L("בקרת הורים ופרופילים")
-        "content" -> L("תוכן"); "backup" -> L("גיבוי ושחזור"); "about" -> L("אודות"); "update" -> L("עדכונים"); "plex" -> "Plex"
+        "content" -> L("תוכן"); "backup" -> L("גיבוי ושחזור"); "about" -> L("אודות"); "update" -> L("עדכונים"); "plex" -> "Plex"; "news" -> L("מה חדש")
         else -> if (page.startsWith("kidsx_")) L("ילדים, שעות ודוח צפייה") else L("הגדרות")
     }
     Column(Modifier.fillMaxSize()) {
@@ -376,6 +376,7 @@ fun SettingsScreen(page: String, nav: (Screen) -> Unit, onBack: () -> Unit) {
                 "about" -> AboutPage()
                 "update" -> UpdatePage()
                 "plex" -> PlexPage()
+                "news" -> NewsPage()
                 else -> if (page.startsWith("kidsx_")) KidsExtraPage(page.removePrefix("kidsx_")) else MainSettings(nav)
             }
             Spacer(Modifier.height(40.dp))
@@ -461,6 +462,7 @@ private fun MainSettings(nav: (Screen) -> Unit) {
     Card {
         NavRow(L("עדכונים"), Icons.Filled.Refresh, sub = com.tbm.iptv.data.Updater.available?.let { L("גרסה {0} זמינה", it.name) }
             ?: if (com.tbm.iptv.data.Updater.auto) L("עדכון אוטומטי פעיל") else L("עדכון ידני")) { nav(Screen.Settings("update")) }
+        NavRow(L("מה חדש"), Icons.Filled.Info, sub = L("יומן עדכונים – מה נוסף, השתפר ותוקן")) { nav(Screen.Settings("news")) }
         NavRow(L("אודות"), Icons.Filled.Info, sub = "TBM Player " + com.tbm.iptv.appVersion(ctx)) { nav(Screen.Settings("about")) }
     }
     viewPick?.let { k ->
@@ -952,6 +954,18 @@ private fun KidsExtraPage(pid: String) {
                     fontSize = 13.sp, maxLines = 2)
             }
             if (log.isNotEmpty()) TextButton(onClick = { Prefs.clearWatchLog(pid) }) { Text(L("נקה דוח")) }
+        }
+    }
+}
+
+@Composable
+private fun NewsPage() {
+    com.tbm.iptv.data.Changelog.all.forEach { v ->
+        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text(L("גרסה {0}", v.name), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                v.items.forEach { Text(it, fontSize = 14.sp, modifier = Modifier.padding(top = 3.dp)) }
+            }
         }
     }
 }
