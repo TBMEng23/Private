@@ -609,11 +609,17 @@ class PlayerActivity : FragmentActivity() {
                 return
             }
         }
-        val max = if (live) 8 else 6
+        val max = if (live) 8 else 8
         if (retry < max) {
             retry++
             ui.errorActions = false
             ui.error = L("מתחבר מחדש…")
+            // סרט/פרק שנתקע שוב ושוב באותה נקודה (קטע פגום אצל הספק / ניתוק קבוע) – מדלגים קצת קדימה
+            if (!live && retry >= 4 && lastGoodPos > 0) {
+                val skip = if (retry < 6) 10_000L else 30_000L
+                lastGoodPos += skip
+                ui.error = L("מדלג על קטע שלא נטען ({0} שנ')…", skip / 1000)
+            }
             runCatching { com.tbm.iptv.data.Http.client.connectionPool.evictAll() }
             lifecycleScope.launch {
                 delay(minOf(2000L * retry, 10_000L))
@@ -627,6 +633,7 @@ class PlayerActivity : FragmentActivity() {
             404 -> L("הקובץ לא נמצא אצל הספק")
             429, 509, in 456..463 -> L("יותר מדי חיבורים פעילים לחשבון – סגור צפייה במכשיר אחר, או המתן דקה אחרי מעבר רשת")
             in 500..599 -> L("שגיאת שרת אצל הספק – נסה שוב בעוד רגע")
+            null -> if (e.errorCode in 2000..2999) L("החיבור לשרת של הספק נותק שוב ושוב – נסה שוב, או בחר מקור אחר לסרט") + " (${e.errorCodeName})" else e.errorCodeName
             else -> e.errorCodeName
         }
         ui.error = L("שגיאת ניגון: {0}", why + (code?.let { " (HTTP $it)" } ?: ""))
