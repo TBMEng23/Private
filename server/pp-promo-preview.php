@@ -2,7 +2,7 @@
 /* Appended to the end of pp-store-ui.php on the live site (11.12.2026). */
 /* ===== מבצע 11596: תצוגה מקדימה בלחיצה על טעם בבלוק "מה במארז" (תמיר 11.12) – להסיר כשהמבצע נגמר ===== */
 add_action('wp_footer', function () {
-	if ( ! function_exists('is_product') || ! is_product() || (int) get_queried_object_id() !== 11596 ) { return; }
+	if ( ! function_exists('is_product') || ! is_product() || ! in_array( (int) get_queried_object_id(), array( 11596, 11661, 11662 ), true ) ) { return; }
 	?>
 <style>#ppbqv{position:fixed;inset:0;z-index:100002;background:rgba(10,30,20,.6);display:none;align-items:center;justify-content:center;padding:16px;direction:rtl}#ppbqv.on{display:flex}#ppbqv .bx{background:#fff;border-radius:16px;max-width:420px;width:100%;max-height:88vh;overflow:auto;padding:18px 16px 16px;position:relative;text-align:center;color:#0e4329}#ppbqv .x{position:absolute;top:8px;left:10px;border:0;background:#eef6f2;color:#0e4329;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:1;cursor:pointer}#ppbqv img{width:100%;max-width:260px;aspect-ratio:1/1;object-fit:contain;display:block;margin:0 auto 8px}#ppbqv h3{font-size:16px;margin:0 0 6px;line-height:1.35}#ppbqv .pr{font-weight:800;font-size:17px;color:#1d815d;margin-bottom:8px}#ppbqv .ds{font-size:13.5px;color:#4b6b5c;text-align:right;line-height:1.5}#ppbqv .ds p{margin:0 0 6px}#ppbqv .go{display:inline-block;margin-top:10px;background:#1d815d;color:#fff;border-radius:10px;padding:8px 18px;font-weight:700;text-decoration:none}#ppbqv .ld{padding:40px 0;color:#4b6b5c}</style>
 <script>(function(){var M,C={};function close(){M.classList.remove('on')}
