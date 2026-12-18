@@ -100,14 +100,22 @@ object Plex {
                     status = L("היכנס ל-plex.tv/link והזן את הקוד")
                 }
                 // ממתינים עד 10 דקות
+                // כשהמשתמש באתר של Plex האפליקציה ברקע, והמערכת (בעיקר שיאומי) חוסמת לה רשת –
+                // תקלה זמנית בבדיקה לא עוצרת את ההתחברות, ממשיכים לבדוק עד שחוזרים לאפליקציה
                 repeat(200) {
                     delay(3000)
-                    val p = JSONObject(get("https://plex.tv/api/v2/pins/$id", null))
+                    val p = runCatching { JSONObject(get("https://plex.tv/api/v2/pins/$id", null)) }.getOrNull() ?: return@repeat
                     val t = p.optString("authToken")
                     if (t.isNotBlank() && t != "null") {
                         token = t; pinCode = null; authUrl = null
                         status = L("מחובר – מחפש שרת…")
-                        findServer()
+                        var err: Exception? = null
+                        for (i in 0 until 5) {
+                            err = try { findServer(); null } catch (e: Exception) { e }
+                            if (err == null) break
+                            delay(3000)
+                        }
+                        if (err != null) throw err
                         status = L("מחובר לשרת {0}", serverName)
                         busy = false
                         onDone()
@@ -116,7 +124,8 @@ object Plex {
                 }
                 pinCode = null; authUrl = null; status = L("פג תוקף הקוד – נסה שוב")
             } catch (e: Exception) {
-                pinCode = null; authUrl = null; status = L("התחברות ל-Plex נכשלה: {0}", e.message ?: e.javaClass.simpleName)
+                pinCode = null; authUrl = null; status = if (e is java.net.UnknownHostException) L("אין גישה לאינטרנט מהאפליקציה – בדוק חיבור, או שהאפליקציה לא חסומה לנתונים ברקע / חיסכון בסוללה")
+                    else L("התחברות ל-Plex נכשלה: {0}", e.message ?: e.javaClass.simpleName)
             } finally { busy = false }
         }
     }
