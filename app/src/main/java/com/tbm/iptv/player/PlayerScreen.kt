@@ -166,9 +166,30 @@ fun PlayerScreen(a: PlayerActivity) {
                 it.resizeMode = ui.resize
                 @Suppress("UNUSED_VARIABLE") val v = styleVer
                 applySubStyle(it)
+                // תרגום חי: האנגלית המובנית מוסתרת, ובמקומה מוצג התרגום
+                it.subtitleView?.visibility = if (ui.mtLive) android.view.View.INVISIBLE else android.view.View.VISIBLE
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (ui.mtLive && ui.mtText.isNotBlank()) {
+            val bg = Prefs.subBg
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                Text(
+                    "\u202B" + ui.mtText + "\u202C",
+                    color = when (Prefs.subColor) { 1 -> Color(0xFFFFE34D); 2 -> Color(0xFF7FE7FF); else -> Color.White },
+                    fontSize = (20 * Prefs.subSize).sp,
+                    fontWeight = if (Prefs.subBold) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f)),
+                    modifier = Modifier.background(when (bg) { 2 -> Color.Black; 1 -> Color(0x99000000); else -> Color.Transparent })
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.fillMaxHeight(Prefs.subPos.coerceIn(0f, 0.5f)))
+            }
+        }
 
         if (!ui.pip) GestureLayer(a)
 
@@ -258,6 +279,20 @@ fun PlayerScreen(a: PlayerActivity) {
             confirmButton = { TextButton(onClick = { a.continueWatching() }) { Text(L("המשך לצפות")) } },
             dismissButton = { TextButton(onClick = { ui.stillWatching = false; a.exit() }) { Text(L("יציאה")) } },
         )
+        ui.mtEmbOffer?.let { en ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { ui.mtEmbOffer = null },
+                title = { Text(L("לא נמצאה כתובית בעברית")) },
+                text = { Text(L("לתרגם אוטומטית את הכתובית האנגלית לעברית? (תרגום מכונה, מוצג מימין לשמאל)")) },
+                confirmButton = { TextButton(onClick = { a.startLiveMt(en) }) { Text(L("תרגם לעברית")) } },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { ui.mtEmbOffer = null; a.selectEmbedded(en) }) { Text(L("אנגלית")) }
+                        TextButton(onClick = { ui.mtEmbOffer = null }) { Text(L("בלי כתוביות")) }
+                    }
+                },
+            )
+        }
         ui.mtOffer?.let { offer ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { ui.mtOffer = null },

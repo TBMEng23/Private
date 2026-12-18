@@ -95,6 +95,11 @@ class PlayerUi {
     var castAvailable by mutableStateOf(false)
     /** אין עברית – הצעה לתרגם אוטומטית מאנגלית */
     var mtOffer by mutableStateOf<SubResult?>(null)
+    /** אין כתובית אנגלית באתרים, אבל יש כתובית אנגלית בתוך הקובץ – הצעה לתרגם אותה תוך כדי צפייה */
+    var mtEmbOffer by mutableStateOf<EmbeddedSub?>(null)
+    /** תרגום מכונה חי של הכתובית המובנית: הטקסט המתורגם שמוצג במקום האנגלית */
+    var mtLive by mutableStateOf(false)
+    var mtText by mutableStateOf("")
     /** קריינות AI פעילה */
     var voiceOn by mutableStateOf(false)
     /** כתוביות מובנות בקובץ (לא כולל החיצונית שלנו) */
@@ -160,8 +165,9 @@ class PlayerActivity : FragmentActivity() {
         override fun onPlayerError(error: PlaybackException) = handleError(error)
 
         override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
-            if (!ui.voiceOn) return
             val t = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString(" ")
+            if (ui.mtLive) { liveTranslate(t); return }
+            if (!ui.voiceOn) return
             if (t.isNotBlank()) voice?.speak(t)
         }
 
@@ -335,7 +341,7 @@ class PlayerActivity : FragmentActivity() {
         attach(i)
         val item = q[i]
         subFile = null; subQuery = null; subJob?.cancel(); castJob?.cancel(); Characters.clear()
-        ui.subLabel = null; ui.subOffset = 0; ui.subResults = emptyList(); ui.subErrors = emptyList()
+        ui.subLabel = null; ui.subOffset = 0; ui.subResults = emptyList(); ui.subErrors = emptyList(); stopLiveMt()
         ui.error = null; retry = 0; lastGoodPos = 0L; ui.errorActions = false
 
         var start = 0L
@@ -1036,6 +1042,7 @@ class PlayerActivity : FragmentActivity() {
                 val q = q0.copy(original = q0.original + " " + releaseHints())
                 if (SubtitleManager.providers.none { it.enabled() }) {
                     ui.subErrors = listOf(L("אין אתר כתוביות פעיל – הוסף מפתחות בהגדרות"))
+                    if (auto && ui.embedded.none { isHebrewTrack(it) }) offerEmbeddedMt()
                     return@launch
                 }
                 val (results, errors) = SubtitleManager.searchAll(q)
@@ -1048,6 +1055,8 @@ class PlayerActivity : FragmentActivity() {
                     }
                     val best = SubtitleManager.pickBest(results)
                     when {
+                        // אין עברית באתרים ואין אנגלית לתרגם – אבל יש כתובית אנגלית בתוך הקובץ
+                        (best == null || best.lang != "he") && offerEmbeddedMt() -> Unit
                         best == null -> toast(L("לא נמצאו כתוביות אוטומטית"))
                         best.provider.startsWith(SubtitleManager.MT_NAME) && Prefs.str("mt_mode", "ask") == "ask" ->
                             ui.mtOffer = best
@@ -1104,6 +1113,7 @@ class PlayerActivity : FragmentActivity() {
                 val q = subQuery ?: SubtitleManager.buildQuery(item).also { subQuery = it }
                 val sf = SubtitleManager.download(r, q)
                 if (checkFit && !fitsDuration(sf)) { if (misfit == null) { misfit = sf; misfitR = r }; continue }
+                stopLiveMt()
                 subFile = sf
                 ui.subOffset = 0; subScale = 1.0
                 val label = "${r.provider} · ${langLabel(r.lang)}"
@@ -1138,6 +1148,51 @@ class PlayerActivity : FragmentActivity() {
     }
 
     /** טעינת כתובית אנגלית במקום תרגום */
+    // ------------------------------------------------------------------ תרגום מכונה חי לכתובית מובנית
+    private val mtCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var mtLast = ""
+
+    /** כתובית אנגלית מובנית בקובץ – מציע (או מפעיל, לפי ההגדרה) תרגום לעברית. מחזיר true אם יש כזו */
+    private fun offerEmbeddedMt(): Boolean {
+        if (!Prefs.bool("machine_tr", true) || "he" !in Prefs.subLangs() || subFile != null) return false
+        val en = ui.embedded.firstOrNull { langRank(it.lang) == 1 || Regex("(?i)english|אנגלית").containsMatchIn(it.name) }
+            ?: ui.embedded.firstOrNull { it.lang.isNullOrBlank() } ?: return false
+        if (Prefs.str("mt_mode", "ask") == "ask") ui.mtEmbOffer = en else startLiveMt(en)
+        return true
+    }
+
+    fun startLiveMt(e: EmbeddedSub) {
+        ui.mtEmbOffer = null; ui.mtOffer = null
+        val g = player.currentTracks.groups.getOrNull(e.groupIndex) ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, 0))
+            .build()
+        ui.mtText = ""; mtLast = ""
+        ui.mtLive = true
+        ui.subLabel = L("תרגום מכונה") + " · " + e.name
+        toast(L("מתרגם את הכתובית האנגלית לעברית"))
+    }
+
+    fun stopLiveMt() { ui.mtLive = false; ui.mtText = ""; ui.mtEmbOffer = null; mtLast = "" }
+
+    private fun liveTranslate(t: String) {
+        mtLast = t
+        if (t.isBlank()) { ui.mtText = ""; return }
+        mtCache[t]?.let { show(t, it); return }
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val he = runCatching { com.tbm.iptv.subs.MachineTranslate.texts(listOf(t), "iw", "en").first() }.getOrNull() ?: return@launch
+            mtCache[t] = he
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { show(t, he) }
+        }
+    }
+
+    private fun show(src: String, he: String) {
+        if (src != mtLast || !ui.mtLive) return
+        ui.mtText = he
+        if (ui.voiceOn) voice?.speak(he)
+    }
+
     fun applyEnglishInstead() {
         ui.mtOffer = null
         ui.subResults.firstOrNull { it.lang == "en" }?.let { applySubtitle(it) } ?: toast(L("אין כתובית באנגלית"))
@@ -1248,6 +1303,7 @@ class PlayerActivity : FragmentActivity() {
 
     /** בחירת כתובית מובנת מהקובץ */
     fun selectEmbedded(e: EmbeddedSub) {
+        stopLiveMt()
         val g = player.currentTracks.groups.getOrNull(e.groupIndex) ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -1257,6 +1313,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     fun disableSubtitles() {
+        stopLiveMt()
         subFile = null; ui.subLabel = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)

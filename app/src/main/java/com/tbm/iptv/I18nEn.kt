@@ -573,7 +573,7 @@ object I18nEn {
         "לחץ \"התחבר\", ואז בטלפון או במחשב היכנס ל-plex.tv/link והזן את הקוד שיופיע כאן." to "Tap \"Connect\", then on your phone or computer go to plex.tv/link and enter the code shown here.",
         "מקבל קוד…" to "Getting code…", "היכנס ל-plex.tv/link והזן את הקוד" to "Go to plex.tv/link and enter the code",
         "מחובר – מחפש שרת…" to "Connected – finding server…", "פג תוקף הקוד – נסה שוב" to "Code expired – try again",
-        "התחברות ל-Plex נכשלה: {0}" to "Plex sign-in failed: {0}", "אין גישה לאינטרנט מהאפליקציה – בדוק חיבור, או שהאפליקציה לא חסומה לנתונים ברקע / חיסכון בסוללה" to "The app has no internet access – check the connection, or that the app is not restricted for background data / battery saver", "לא נמצא שרת Plex בחשבון" to "No Plex server found on this account",
+        "התחברות ל-Plex נכשלה: {0}" to "Plex sign-in failed: {0}", "תרגום מכונה" to "Machine translation", "מתרגם את הכתובית האנגלית לעברית" to "Translating the English subtitle to Hebrew", "אין גישה לאינטרנט מהאפליקציה – בדוק חיבור, או שהאפליקציה לא חסומה לנתונים ברקע / חיסכון בסוללה" to "The app has no internet access – check the connection, or that the app is not restricted for background data / battery saver", "לא נמצא שרת Plex בחשבון" to "No Plex server found on this account",
         "השרת לא זמין כרגע" to "Server unavailable right now",
         "מה בא לכם לראות היום?" to "What would you like to watch today?",
         "עדכוני אפליקציה" to "App updates", "TBM Player עודכן – לחץ לפתיחה" to "TBM Player updated – tap to open",
